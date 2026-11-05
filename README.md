@@ -152,7 +152,8 @@ EXEC routine names (`X_VEL_DIR`, `X_MOTION_ON`, ...) come from disassembling
 
 1. ~~Label the source.~~ Done; refine the `?` names with play traces.
 2. ~~Launcher with controller, display and mod options.~~ Done.
-3. Next: `MOD_TRON_SPEED`, Tron 25% faster, enemies unchanged.
+3. ~~`MOD_TRON_SPEED`.~~ Done, measured with `tools/measure_speed.py` and played. Tron's speed is also his energy,
+   so he's tougher too.
 4. Test the `$56EB` variant in play to see what it changes.
 5. Map gameplay in detail: disc physics, enemy kinds and AI, waves, Recognizer.
 6. New mods on top of that map.

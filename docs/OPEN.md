@@ -1,14 +1,26 @@
 # Open questions
 
-## Tron's speed field ($0324) sets how fast he runs (next: MOD_TRON_SPEED)
+## MOD_TRON_SPEED in play
 
-- **Claim:** `SetTronSpeedByLevel` ($5452) writes Tron's running speed at the start of each wave: $0F below
-  level 8, $14 for levels 8-13, $19 from level 14, as the same byte in both halves of `Obj0_Speed` ($0324).
-  Enemy speeds are set separately by `SpawnWave`, so raising these three values speeds up Tron only.
-- **Evidence:** read from the disassembly only. The value is handed to EXEC routines that compute movement,
-  which have not been traced. `SyncSpeedBytes` ($5437) nudges X/Y by 5 and sets state $50 when the two halves
-  differ; what triggers that (getting hit? blocking?) is unknown.
-- **Affects:** the planned `MOD_TRON_SPEED` (+25%: $0F/$14/$19 -> $13/$19/$1F, at the immediates in $5452-$5461);
-  whether it has side effects on knock-back, blocking or wall collisions.
-- **Cheapest way to settle:** run the same scripted input (jzintv-hd's `JZINTV_HD_INPUT`) on retail and on the
-  mod, log Tron's position from RAM each frame, and compare distance covered; then play a few waves.
+Settled in wave 1 by `tools/measure_speed.py` (retail and mod, same scripted input), whose output shows all of this:
+the low byte of `Obj0_Speed` ($0324) is both Tron's speed and his energy. 19 ran about 25% faster than 15, and speed
+follows the byte (14 ran at about 0.29 pixels per frame, 15 at 0.31, 19 at 0.39). A hit took 5 off, and 5 came back about 244 frames later.
+Enemy speed words were the same in both runs. Retail's last hit was from 5, the mod's from 4; the runs took their hits
+at different times, with recoveries between. The user played it on 2026-11-04, liked it and kept the extra toughness.
+
+Derived from `HitTron`, not observed: with 5-point hits in a row and no recovery, Tron dies on the 3rd hit on retail
+and the 4th with the mod.
+
+- **Claim:** levels 8 and up behave the same way, at 20 -> 25 and 25 -> 31. 5-point hits would then take one and two
+  more to kill him.
+- **Evidence:** read from `SetTronSpeedByLevel` only; the script doesn't get past the first wave, and enemy speeds were
+  compared only there. `HitTron` also scales damage by flags (x4, x2, /4), not seen yet, and the gain differs: at level
+  14, x2 hits gain one and x4 hits none; at levels 8-13 an x4 hit kills on retail and not with the mod.
+- **Recovery:** when Tron's timer runs out, `Tron_HandlerB` restores full speed at once if `EnemiesLeft` is non-zero,
+  and otherwise `SyncSpeedBytes` adds 5. Which path each observed recovery took is not checked. On the +5 path, a /4
+  hit could overshoot full, on retail too.
+- **Tron's disc:** each hit also takes the damage off his disc's speed (`Obj1_Speed`, $2D at full), so the extra hits
+  can leave the disc slower than retail allows; the tool prints how low it went. Whether that's noticeable wasn't
+  looked at in play.
+- **Affects:** game balance at later levels.
+- **Cheapest way to settle:** play to level 8 and level 14 with the mod on, watching $0324 and $032C in the debugger.

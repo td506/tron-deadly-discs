@@ -106,6 +106,24 @@
         ENDI
 
 ;; ------------------------------------------------------------------------ ;;
+;;  Tron runs about 25% faster (measured below level 8; the other levels    ;;
+;;  are unconfirmed).  Enemy speeds matched retail in wave 1.  The low byte  ;;
+;;  of Obj0_Speed is both his speed and his energy: HitTron subtracts from   ;;
+;;  it and kills him at 0 or below, so he is tougher.  Each hit also slows   ;;
+;;  his disc, so surviving more hits can leave it slower than retail can.    ;;
+;; ------------------------------------------------------------------------ ;;
+        IF MOD_TRON_SPEED
+        ORG     Init_Tron + $0E                 ; $5107: game start, both halves
+        DECLE   $0013, $0013    ; (retail $000F, $000F)
+        ORG     SetTronSpeedByLevel + $01       ; $5453
+        DECLE   $0013           ; below level 8 (retail $000F)
+        ORG     SetTronSpeedByLevel + $09       ; $545B
+        DECLE   $0019           ; levels 8-13 (retail $0014)
+        ORG     SetTronSpeedByLevel + $0F       ; $5461
+        DECLE   $001F           ; level 14 up (retail $0019)
+        ENDI
+
+;; ------------------------------------------------------------------------ ;;
 ;;  tron.bin variant: the branch at $56EB in L_56CE (hit/collision test,    ;;
 ;;  result in carry) goes to CLRC instead of SETC when the object's type    ;;
 ;;  field (R1+5) is not 4.  Unknown whether this is a bad dump or a hack.   ;;

@@ -84,9 +84,9 @@ code 5422 KeyActionTable      ; indexed by key code
 # ======================================================================
 # Object behaviours
 # ======================================================================
-code 542E Tron_HandlerB
-code 5437 SyncSpeedBytes      ; if speed hi!=lo: nudge X/Y by 5, state $50?
-code 5452 SetTronSpeedByLevel ; speed $0F/$14/$19 for level <8 / <14 / 14+
+code 542E Tron_HandlerB       ; timer done: EnemiesLeft? full speed + SpawnWave : SyncSpeedBytes
+code 5437 SyncSpeedBytes      ; if speed hi!=lo: add 5 to it and the disc's, timer $50
+code 5452 SetTronSpeedByLevel ; speed and energy $0F/$14/$19 for level <8 / <14 / 14+
 code 5471 Disc_HandlerA
 code 547C Disc_Return         ; disc finished its flight: back to holder?
 code 547D Disc_ReturnNoPush
@@ -105,7 +105,7 @@ code 555B SetPairDirection    ; point pair $0165 in direction R0
 code 55D6 StoreSpeedIfMoving
 code 55E0 CatchDisc           ; disc returns to its owner: freeze it, sound
 code 5613 SetFacing           ; flip bit $0200 of both objects of the pair
-code 5630 HitTron             ; enemy disc hits Tron: drain energy, knock back?
+code 5630 HitTron             ; enemy disc hits Tron: lower speed/energy, dies at 0, knock back?
 code 56C1 Evt_56C1            ; hit by Recognizer?
 code 56CE HitTest             ; C=1: the hit counts / C=0: ignore it
 code 56FA HitTest_Yes

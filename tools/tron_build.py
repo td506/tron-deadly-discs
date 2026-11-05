@@ -47,6 +47,7 @@ MODS = [
     ("MOD_RECOG_NO_SHIELD", "Recognizer: no shield", "Removes the shield graphic over the eye", True),
     ("MOD_RECOG_BIG_EYE", "Recognizer: bigger eye", "Eye is easier to hit", True),
     ("MOD_DEREZZED", "DEREZZED!", "Game-over text reads DEREZZED!", True),
+    ("MOD_TRON_SPEED", "Tron 25% faster", "Speed is also his energy, so he's tougher; a hit slows his disc too", False),
     ("MOD_TRONBIN_BRANCH", "tron.bin branch", "Hit test at $56EB as in the variant ROM tron.bin", False),
 ]
 MOD_NAMES = [m[0] for m in MODS]
@@ -141,6 +142,8 @@ def verify(log=print):
         checks.append(("preset + commented lines == retail + all Hack.cfg lines",
                        HACK_PRESET + ["MOD_TOP_TIER", "MOD_CROSS_SCORE"],
                        apply_patches(retail, cfg_patches(True))))
+    checks.append(("Tron speed == retail + its 5 words", ["MOD_TRON_SPEED"],
+                   apply_patches(retail, {0x5107: 0x13, 0x5108: 0x13, 0x5453: 0x13, 0x545B: 0x19, 0x5461: 0x1F})))
     ok = True
     for name, mods, expected in checks:
         good = assemble(mods, "verify") == expected
