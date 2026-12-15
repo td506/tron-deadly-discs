@@ -37,6 +37,7 @@ SYMBOL = re.compile(r"(?<![\w.$])(L_[0-9A-F]{4}|G_[0-9A-F]{4}|X_\w+|\.[A-Z][\w.]
 
 
 def read_labels():
+    """labels.txt and the coverage file as {line kind: its entries}; see the top of this file."""
     hints = {"entry": [], "data": [], "code": {}, "ram": {}, "ext": {}, "note": {}}
     for n, line in enumerate(LABELS.read_text().splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
@@ -45,8 +46,8 @@ def read_labels():
         if kind == "entry":
             hints["entry"].append(int(rest.split()[0], 16))
         elif kind == "data":
-            a, b = rest.split()[0].split("-")
-            hints["data"].append((int(a, 16), int(b, 16)))
+            first, last = rest.split()[0].split("-")
+            hints["data"].append((int(first, 16), int(last, 16)))
         elif kind in ("code", "ram", "ext"):
             addr, name, text = (rest.split(None, 2) + ["", ""])[:3]
             hints[kind][int(addr, 16)] = (name, text.strip())
@@ -60,27 +61,25 @@ def read_labels():
             parts = line.split()
             if len(parts) == 3 and parts[0] == "code":
                 hints["entry"].append(int(parts[1], 16))
-    names = [v[0] for k in ("code", "ram", "ext") for v in hints[k].values()]
-    dupes = {x for x in names if names.count(x) > 1}
+    names = [name for kind in ("code", "ram", "ext") for name, _ in hints[kind].values()]
+    dupes = {name for name in names if names.count(name) > 1}
     if dupes:
         sys.exit("labels.txt: duplicate names: " + ", ".join(sorted(dupes)))
     return hints
 
 
 def run_dis1600(hints, paths):
-    flags = []
-    for a in hints["entry"]:
-        flags.append(f"-e0x{a:04X}")
-    for a, b in hints["data"]:
-        flags.append(f"-d0x{a:04X}-0x{b:04X}")
+    """dis1600's output lines for the retail ROM."""
+    flags = [f"-e0x{entry:04X}" for entry in hints["entry"]]
+    flags += [f"-d0x{first:04X}-0x{last:04X}" for first, last in hints["data"]]
     with tempfile.TemporaryDirectory() as tmp:
         rom = Path(tmp) / "tron.bin"
         rom.write_bytes(Path(paths["retail_rom"]).read_bytes())
         out = Path(tmp) / "out.asm"
-        r = subprocess.run([str(Path(paths["jzintv"]) / "dis1600.exe"), "-f", *flags,
-                            str(rom), str(out)], capture_output=True, text=True)
+        done = subprocess.run([str(Path(paths["jzintv"]) / "dis1600.exe"), "-f", *flags,
+                               str(rom), str(out)], capture_output=True, text=True)
         if not out.exists():
-            sys.exit("dis1600 failed:\n" + r.stdout + r.stderr)
+            sys.exit("dis1600 failed:\n" + done.stdout + done.stderr)
         return out.read_text().splitlines()
 
 
@@ -95,119 +94,135 @@ def resolve_symbols(lines):
     local, external = {}, {}
     pending = []
     for line in lines:
-        m = LABEL_DEF.match(line)
-        if m:
-            pending.append(m[1])
+        label = LABEL_DEF.match(line)
+        if label:
+            pending.append(label[1])
             continue
-        c = ADDR_COMMENT.search(line)
-        if c and pending and not line.lstrip().startswith(";"):
+        addr = ADDR_COMMENT.search(line)
+        if addr and pending and not line.lstrip().startswith(";"):
             for name in pending:
-                local[name] = int(c[1], 16)
+                local[name] = int(addr[1], 16)
             pending = []
-        for sym in SYMBOL.findall(line.split(";")[0]):
-            if sym in local or sym in external:
+        for symbol in SYMBOL.findall(line.split(";")[0]):
+            if symbol in local or symbol in external:
                 continue
-            if sym.startswith(("G_", "L_")):
-                external[sym] = int(sym[2:], 16)
-            elif c:
-                words = [int(w, 16) for w in line.split(";", 1)[1].split()[1:4]
-                         if re.fullmatch(r"[0-9A-F]{4}", w)]
+            if symbol.startswith(("G_", "L_")):
+                external[symbol] = int(symbol[2:], 16)
+            elif addr:
+                words = [int(word, 16) for word in line.split(";", 1)[1].split()[1:4]
+                         if re.fullmatch(r"[0-9A-F]{4}", word)]
                 if len(words) == 3 and words[0] == 0x0004:
-                    external[sym] = jump_target(words)
+                    external[symbol] = jump_target(words)
                 elif len(words) >= 2:      # direct-mode operand (MVI/MVO/ADD...)
-                    external[sym] = words[1]
+                    external[symbol] = words[1]
     for name in local:
         external.pop(name, None)
     return local, external
 
 
-def generate():
-    paths = tb.load_settings()[0]
-    hints = read_labels()
-    lines = run_dis1600(hints, paths)
-    local, external = resolve_symbols(lines)
+def choose_names(hints, local, external):
+    """{dis1600's symbol: the name to write for it}, from labels.txt."""
+    names = {}
+    for symbol, addr in local.items():
+        if addr in hints["code"]:
+            names[symbol] = hints["code"][addr][0]
+    for symbol, addr in external.items():
+        if symbol.startswith("G_") and addr in hints["ram"]:
+            names[symbol] = hints["ram"][addr][0]
+        elif not symbol.startswith(("G_", "L_")) and addr in hints["ext"]:
+            names[symbol] = hints["ext"][addr][0]
+    # Unnamed branch labels take the name of the routine they sit in.
+    for symbol, addr in local.items():
+        routine = routine_start(hints["code"], addr)
+        if symbol not in names and symbol.startswith("L_") and routine is not None:
+            names[symbol] = f"{hints['code'][routine][0]}_{addr:04X}"
+    return names
 
-    # dis1600 symbol -> final name
-    rename = {}
-    by_addr = {}
-    for sym, addr in local.items():
-        by_addr.setdefault(addr, []).append(sym)
-    for addr, (name, _) in hints["code"].items():
-        for sym in by_addr.get(addr, []):
-            rename[sym] = name
-    for sym, addr in external.items():
-        if sym.startswith("G_") and addr in hints["ram"]:
-            rename[sym] = hints["ram"][addr][0]
-        elif not sym.startswith(("G_", "L_")) and addr in hints["ext"]:
-            rename[sym] = hints["ext"][addr][0]
-    # unnamed branch labels take the name of the routine they sit in
-    owners = sorted(hints["code"].items())
-    for sym, addr in local.items():
-        if sym in rename or not sym.startswith("L_"):
-            continue
-        owner = [name for a, (name, _) in owners if a <= addr]
-        if owner:
-            rename[sym] = f"{owner[-1]}_{addr:04X}"
 
-    code_names = {a: n for a, (n, _) in hints["code"].items()}
-    ram_names = {a: n for a, (n, _) in hints["ram"].items()}
-    sdbd = [False]
-    pcrel = [None]
+def routine_start(code, addr):
+    """The last address named in labels.txt up to this one, or None."""
+    return max((start for start in code if start <= addr), default=None)
 
-    def sub(text):
+
+class LineWriter:
+    """Puts names into dis1600's lines.
+
+    Feed it every line in order: how an instruction reads can depend on the one before it."""
+
+    def __init__(self, hints, names):
+        self.code, self.ram = hints["code"], hints["ram"]
+        self.names = names
+        self.after_sdbd = False     # SDBD makes the next immediate a full 16-bit word.
+        self.copied_pc = None       # What a MOVR R7 just before put in its register.
+
+    def immediate_name(self, opcode, value):
+        """The name for an immediate that is an address, or None."""
+        if self.after_sdbd and value in self.code:
+            return self.code[value][0]
+        if opcode in ("MVII", "CMPI") and value in self.ram:
+            return self.ram[value][0]
+        return None
+
+    def target_note(self, offset):
+        """A comment saying where adding an offset to the copied PC points."""
+        target = self.copied_pc + offset
+        routine = routine_start(self.code, target)
+        if routine is None:
+            return ""
+        past = target - routine
+        return f"  -> {self.code[routine][0]}" + (f"+{past}" if past else "")
+
+    def rewrite(self, line):
         """Rename symbols, name address-like immediates, realign comments."""
-        code, sep, comment = text.partition(";")
-        code = SYMBOL.sub(lambda m: rename.get(m[1], m[1]), code)
-        op = code.split()
-        imm = re.search(r"#\$([0-9A-F]{4})", code)
-        if imm and op:
-            val = int(imm[1], 16)
-            name = None
-            if sdbd[0] and val in code_names:
-                name = code_names[val]
-            elif op[0] in ("MVII", "CMPI") and val in ram_names:
-                name = ram_names[val]
+        code, semicolon, comment = line.partition(";")
+        code = SYMBOL.sub(lambda found: self.names.get(found[1], found[1]), code)
+        words = code.split()
+        opcode = words[0] if words else None
+        immediate = re.search(r"#\$([0-9A-F]{4})", code)
+        if immediate and opcode:
+            value = int(immediate[1], 16)
+            name = self.immediate_name(opcode, value)
             if name:
-                code = code.replace(imm[0], "#" + name)
-        if pcrel[0] is not None and op[:1] == ["ADDI"] and imm:
-            target = pcrel[0] + int(imm[1], 16)
-            owner = [n for a, n in sorted(code_names.items()) if a <= target]
-            if owner:
-                base = max(a for a in code_names if a <= target)
-                off = target - base
-                comment += f"  -> {owner[-1]}" + (f"+{off}" if off else "")
-        pcrel[0] = None
-        if op[:1] == ["MOVR"] and op[1:2] == ["R7,"] and sep:
-            c = ADDR_COMMENT.search(sep + comment)
-            pcrel[0] = int(c[1], 16) + 1 if c else None
-        sdbd[0] = op[:1] == ["SDBD"]
-        if not sep:
+                code = code.replace(immediate[0], "#" + name)
+            if opcode == "ADDI" and self.copied_pc is not None:
+                comment += self.target_note(value)
+
+        self.copied_pc = None
+        if words[:2] == ["MOVR", "R7,"] and semicolon:
+            addr = ADDR_COMMENT.search(semicolon + comment)
+            self.copied_pc = int(addr[1], 16) + 1 if addr else None
+        self.after_sdbd = opcode == "SDBD"
+
+        if not semicolon:
             return code
         if code.strip():
-            code = code.rstrip()
-            code = f"{code:<47} " if len(code) < 48 else code + " "
-        return code + sep + comment
+            code = f"{code.rstrip():<47} "
+        return code + semicolon + comment
 
-    # drop dis1600's cross-reference trailer; split DECLE lines at named addresses
-    cut = next((i for i, l in enumerate(lines) if "Branch cross-reference" in l), None)
-    if cut is not None:
-        lines = lines[:cut - 1]
-    split = []
+
+def split_data_lines(lines, hints):
+    """Start a new DECLE line at every address labels.txt names or comments on."""
+    out = []
     for line in lines:
-        m = re.match(r"(\s+DECLE\s+)([^;]+);\s*([0-9A-F]{4})\b(.*)", line)
-        if m:
-            words = [w.strip() for w in m[2].split(",") if w.strip()]
-            start = int(m[3], 16)
-            cuts = [i for i in range(1, len(words)) if start + i in hints["code"]
-                    or start + i in hints["note"]]
-            if cuts:
-                for a, b in zip([0] + cuts, cuts + [len(words)]):
-                    split.append(f"{m[1]}{', '.join(words[a:b]):<32}; {start + a:04X}")
-                continue
-        split.append(line)
-    lines = split
-    labelled = {local[s] for s in local}
+        data = re.match(r"(\s+DECLE\s+)([^;]+);\s*([0-9A-F]{4})\b(.*)", line)
+        words = [word.strip() for word in data[2].split(",") if word.strip()] if data else []
+        start = int(data[3], 16) if data else 0
+        cuts = [i for i in range(1, len(words))
+                if start + i in hints["code"] or start + i in hints["note"]]
+        if not cuts:
+            out.append(line)
+            continue
+        for first, end in zip([0] + cuts, cuts + [len(words)]):
+            out.append(f"{data[1]}{', '.join(words[first:end]):<32}; {start + first:04X}")
+    return out
 
+
+def equ_line(name, addr, text=""):
+    return f"{name:<20} EQU     ${addr:04X}" + (f"   ; {text}" if text else "")
+
+
+def header_lines(hints, names, external):
+    """The top of tron.asm: what it is, then the addresses outside the ROM."""
     out = [
         ";; TRON Deadly Discs (Mattel, 1981) - retail CRC32 CA447BBD",
         ";; GENERATED by tools/disasm.py from dis1600 + src/labels.txt.",
@@ -216,58 +231,73 @@ def generate():
         "",
         ";; ---- EXEC (BIOS) routines ----",
     ]
-    for sym, addr in sorted(external.items(), key=lambda kv: kv[1]):
-        if not sym.startswith(("G_", "L_")):
-            text = hints["ext"].get(addr, ("", ""))[1]
-            out.append(f"{rename.get(sym, sym):<20} EQU     ${addr:04X}"
-                       + (f"   ; {text}" if text else ""))
+    for symbol, addr in sorted(external.items(), key=lambda item: item[1]):
+        if not symbol.startswith(("G_", "L_")):
+            _, text = hints["ext"].get(addr, ("", ""))
+            out.append(equ_line(names.get(symbol, symbol), addr, text))
     out += ["", ";; ---- RAM ----"]
-    ram = {addr: (rename.get(sym, sym), "") for sym, addr in external.items()
-           if sym.startswith("G_")}
-    for addr, (name, text) in hints["ram"].items():
-        ram[addr] = (name, text)
-    for addr, (name, text) in sorted(ram.items()):
-        out.append(f"{name:<20} EQU     ${addr:04X}" + (f"   ; {text}" if text else ""))
-    for sym, addr in sorted(external.items()):
-        if sym.startswith("L_"):          # branch into an undefined spot
-            out.append(f"{sym:<20} EQU     ${addr:04X}")
-    out.append("")
+    ram = {addr: (names.get(symbol, symbol), "") for symbol, addr in external.items()
+           if symbol.startswith("G_")}
+    ram.update(hints["ram"])
+    out += [equ_line(name, addr, text) for addr, (name, text) in sorted(ram.items())]
+    # Branches to places that dis1600 gave no line of their own.
+    out += [equ_line(symbol, addr) for symbol, addr in sorted(external.items())
+            if symbol.startswith("L_")]
+    return out + [""]
 
-    pending_labels = []
+
+def body_lines(lines, hints, names, local):
+    """The code and data with names, notes and comments; returns (lines, addresses labelled)."""
+    writer = LineWriter(hints, names)
+    labelled = set(local.values())
+    notes = hints["note"]
+    out, waiting = [], []       # Labels wait for the line that has their address.
     for line in lines:
-        m = LABEL_DEF.match(line)
-        if m:
-            pending_labels.append(line)
+        if LABEL_DEF.match(line):
+            waiting.append(line)
             continue
-        c = ADDR_COMMENT.search(line)
-        addr = int(c[1], 16) if c and not line.lstrip().startswith(";") else None
-        if addr is not None:
-            for text in hints["note"].pop(addr, []):
-                out.append(f";; {text}" if text else ";;")
-            seen = set()
-            for lab in pending_labels:
-                name = rename.get(lab[:-1].strip(), lab[:-1].strip())
-                if name not in seen:
+        found = ADDR_COMMENT.search(line)
+        if found and not line.lstrip().startswith(";"):
+            addr = int(found[1], 16)
+            out += [f";; {text}" if text else ";;" for text in notes.pop(addr, [])]
+            symbols = [label[:-1].strip() for label in waiting]
+            # Two symbols can share a name; write it once.
+            out += dict.fromkeys(f"{names.get(symbol, symbol)}:" for symbol in symbols)
+            waiting = []
+            if addr in hints["code"]:
+                name, text = hints["code"][addr]
+                if addr not in labelled:
                     out.append(f"{name}:")
-                    seen.add(name)
-            if addr in hints["code"] and addr not in labelled:
-                out.append(f"{hints['code'][addr][0]}:")
-                labelled.add(addr)
-            pending_labels = []
-            if addr in hints["code"] and hints["code"][addr][1]:
-                line = f"{line}  {hints['code'][addr][1]}"
-        elif pending_labels and line.strip():
-            out.extend(pending_labels)
-            pending_labels = []
-        out.append(sub(line))
-    out += ["", '        INCLUDE "mods.asm"', ""]
+                    labelled.add(addr)
+                if text:
+                    line = f"{line}  {text}"
+        elif waiting and line.strip():
+            out += waiting
+            waiting = []
+        out.append(writer.rewrite(line))
+    return out, labelled
 
-    missing = [a for a in hints["code"] if a not in labelled]
+
+def generate():
+    """Write src/tron.asm, and warn about anything in labels.txt that found no place."""
+    hints = read_labels()
+    lines = run_dis1600(hints, tb.load_settings()[0])
+    local, external = resolve_symbols(lines)
+    names = choose_names(hints, local, external)
+
+    # Drop dis1600's cross-reference at the end, and the line above its heading.
+    trailer = next((i for i, line in enumerate(lines) if "Branch cross-reference" in line), None)
+    if trailer is not None:
+        lines = lines[:trailer - 1]
+    body, labelled = body_lines(split_data_lines(lines, hints), hints, names, local)
+    out = header_lines(hints, names, external) + body + ["", '        INCLUDE "mods.asm"', ""]
     OUT.write_text("\n".join(out))
-    for a in missing:
-        print(f"warning: code label at ${a:04X} is not on an instruction/data start")
-    for a in hints["note"]:
-        print(f"warning: note at ${a:04X} not placed")
+
+    for addr in hints["code"]:
+        if addr not in labelled:
+            print(f"warning: code label at ${addr:04X} is not on an instruction/data start")
+    for addr in hints["note"]:
+        print(f"warning: note at ${addr:04X} not placed")
 
 
 def main():

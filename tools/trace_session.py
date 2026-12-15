@@ -28,9 +28,9 @@ def read_atr(path, lo=0x5000, hi=0x5FFF):
     for line in Path(path).read_text().splitlines():
         parts = line.split()
         if len(parts) == 3 and parts[0] in KINDS:
-            a, b = int(parts[1], 16), int(parts[2], 16)
-            for x in range(max(a, lo), min(b, hi) + 1):
-                cov.setdefault(x, set()).add(parts[0])
+            first, last = int(parts[1], 16), int(parts[2], 16)
+            for addr in range(max(first, lo), min(last, hi) + 1):
+                cov.setdefault(addr, set()).add(parts[0])
     return cov
 
 
@@ -70,13 +70,13 @@ def play():
     script = TRACE / "trace.txt"
     script.write_text("a\n" + f"r {STEPS}\nd\n" * CHUNKS + "q\n")
     bios = Path(paths["bios"])
-    p = subprocess.Popen([str(Path(paths["jzintv"]) / "jzintv.exe"), "-d",
-                          f"--script={script.name}", *tb.jzintv_args(),
-                          "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
-                          paths["retail_rom"]], cwd=TRACE, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    tb.start_right_stick(p)
-    p.wait()
+    cmd = [str(Path(paths["jzintv"]) / "jzintv.exe"), "-d", f"--script={script.name}",
+           *tb.jzintv_args(), "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
+           paths["retail_rom"]]
+    jzintv = subprocess.Popen(cmd, cwd=TRACE, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    tb.start_right_stick(jzintv)
+    jzintv.wait()
     merge()
 
 

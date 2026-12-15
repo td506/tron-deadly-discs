@@ -39,20 +39,31 @@ DEFAULT_PATHS = {
 
 # (symbol, label, description, on in Hack.cfg)
 MODS = [
-    ("MOD_COLORS", "Recolor", "Tron light blue, his disc blue, Warriors pink, enemy discs black", True),
-    ("MOD_START_SCORE", "Start with big score", "Guards appear at once (score display still shows 0)", True),
-    ("MOD_POINT_TIER", "First point tier 10,000", "First point-value tier raised from 5 to 1000", True),
+    ("MOD_COLORS", "Recolor",
+     "Tron light blue, his disc blue, Warriors pink, enemy discs black", True),
+    ("MOD_START_SCORE", "Start with big score",
+     "Guards appear at once (score display still shows 0)", True),
+    ("MOD_POINT_TIER", "First point tier 10,000",
+     "First point-value tier raised from 5 to 1000", True),
     ("MOD_TOP_TIER", "Jump to top point tier", "Off in Hack.cfg", False),
     ("MOD_CROSS_SCORE", "Cross score words", "Score races into 9 figures (off in Hack.cfg)", False),
-    ("MOD_RECOG_NO_SHIELD", "Recognizer: no shield", "Removes the shield graphic over the eye", True),
+    ("MOD_RECOG_NO_SHIELD", "Recognizer: no shield",
+     "Removes the shield graphic over the eye", True),
     ("MOD_RECOG_BIG_EYE", "Recognizer: bigger eye", "Eye is easier to hit", True),
     ("MOD_DEREZZED", "DEREZZED!", "Game-over text reads DEREZZED!", True),
-    ("MOD_TRON_SPEED", "Tron 25% faster", "Speed is also his energy, so he's tougher; a hit slows his disc too", False),
-    ("MOD_WALL_SLIDE", "Slide along side walls", "Up and down keep working when Tron touches a side wall", False),
-    ("MOD_TRONBIN_BRANCH", "tron.bin branch", "Hit test at $56EB as in the variant ROM tron.bin", False),
+    ("MOD_TRON_SPEED", "Tron 25% faster",
+     "Speed is also his energy, so he's tougher; a hit slows his disc too", False),
+    ("MOD_WALL_SLIDE", "Slide along side walls",
+     "Up and down keep working when Tron touches a side wall", False),
+    ("MOD_TRONBIN_BRANCH", "tron.bin branch",
+     "Hit test at $56EB as in the variant ROM tron.bin", False),
 ]
-MOD_NAMES = [m[0] for m in MODS]
-HACK_PRESET = [m[0] for m in MODS if m[3]]
+MOD_NAMES = [name for name, _, _, _ in MODS]
+HACK_PRESET = [name for name, _, _, in_hack_cfg in MODS if in_hack_cfg]
+
+# What MOD_TRON_SPEED and MOD_WALL_SLIDE may change, for verify.
+TRON_SPEED_WORDS = {0x5107: 0x13, 0x5108: 0x13, 0x5453: 0x13, 0x545B: 0x19, 0x5461: 0x1F}
+WALL_SLIDE_BLOCKS = ((0x556A, 0x558A), (0x5ED7, 0x5EE3))
 
 
 def load_settings():
@@ -93,17 +104,17 @@ def assemble(mods, stem="tron_mod", paths=None):
         raise ValueError("unknown mods: " + ", ".join(sorted(unknown)))
     BUILD.mkdir(exist_ok=True)
     (BUILD / "options.asm").write_text(
-        "".join(f"{m:<20} EQU     {int(m in mods)}\n" for m in MOD_NAMES))
+        "".join(f"{name:<20} EQU     {int(name in mods)}\n" for name in MOD_NAMES))
     out = BUILD / f"{stem}.bin"
     lst = BUILD / f"{stem}.lst"
     as1600 = Path(paths["jzintv"]) / "as1600.exe"
-    r = subprocess.run([str(as1600), "-o", str(out), "-l", str(lst),
-                        "-i", str(SRC), "-i", str(BUILD), str(SRC / "tron.asm")],
-                       capture_output=True, text=True)
-    log = r.stdout + r.stderr
+    done = subprocess.run([str(as1600), "-o", str(out), "-l", str(lst),
+                           "-i", str(SRC), "-i", str(BUILD), str(SRC / "tron.asm")],
+                          capture_output=True, text=True)
+    log = done.stdout + done.stderr
     errors = re.search(r"ERRORS DETECTED\s+(\d+)", log)
     warnings = re.search(r"WARNINGS\s+(\d+)", log)
-    if r.returncode or not errors or errors[1] != "0" or warnings[1] != "0":
+    if done.returncode or not errors or errors[1] != "0" or warnings[1] != "0":
         raise RuntimeError(f"as1600 failed (see {lst}):\n{log}")
     return out.read_bytes()
 
@@ -112,9 +123,9 @@ def cfg_patches(include_commented):
     """[macro] 'p addr value' lines from Hack.cfg as {addr: value}."""
     patches = {}
     for line in HACK_CFG.read_text().splitlines():
-        m = re.match(r"(;?)p ([0-9a-fA-F]+) ([0-9a-fA-F]+)", line)
-        if m and (include_commented or not m[1]):
-            patches[int(m[2], 16)] = int(m[3], 16)
+        patch = re.match(r"(;?)p ([0-9a-fA-F]+) ([0-9a-fA-F]+)", line)
+        if patch and (include_commented or not patch[1]):
+            patches[int(patch[2], 16)] = int(patch[3], 16)
     return patches
 
 
@@ -144,19 +155,21 @@ def verify(log=print):
                        HACK_PRESET + ["MOD_TOP_TIER", "MOD_CROSS_SCORE"],
                        apply_patches(retail, cfg_patches(True))))
     checks.append(("Tron speed == retail + its 5 words", ["MOD_TRON_SPEED"],
-                   apply_patches(retail, {0x5107: 0x13, 0x5108: 0x13, 0x5453: 0x13, 0x545B: 0x19, 0x5461: 0x1F})))
+                   apply_patches(retail, TRON_SPEED_WORDS)))
     ok = True
     for name, mods, expected in checks:
         good = assemble(mods, "verify") == expected
         ok &= good
         log(f"{'PASS' if good else 'FAIL'}  {name}")
     slide = assemble(["MOD_WALL_SLIDE"], "verify")
-    changed = [0x5000 + i // 2 for i in range(0, len(retail), 2) if slide[i:i + 2] != retail[i:i + 2]]
-    good = len(slide) == len(retail) and all(0x556A <= a <= 0x558A or 0x5ED7 <= a <= 0x5EE3 for a in changed)
+    changed = [0x5000 + i // 2 for i in range(0, len(retail), 2)
+               if slide[i:i + 2] != retail[i:i + 2]]
+    good = len(slide) == len(retail) and all(
+        any(first <= addr <= last for first, last in WALL_SLIDE_BLOCKS) for addr in changed)
     ok &= good
     log(f"{'PASS' if good else 'FAIL'}  wall slide changes only its two code blocks")
-    for m in MOD_NAMES:
-        assemble([m], "verify")
+    for name in MOD_NAMES:
+        assemble([name], "verify")
     log(f"PASS  each of the {len(MOD_NAMES)} mods assembles on its own")
     return ok
 
@@ -277,6 +290,7 @@ def start_right_stick(jzintv):
 
 
 def run(paths=None, rom=None, options=None):
+    """Start the game, and the right-stick helper if it is on; returns jzIntv's process."""
     paths = paths or load_settings()[0]
     options = options or load_options()
     rom = rom or BUILD / "tron_mod.bin"
@@ -284,13 +298,14 @@ def run(paths=None, rom=None, options=None):
     key = EMULATORS[options["emulator"]]
     problem = check_paths(paths)[key]
     if problem:
-        raise RuntimeError(f"{options['emulator']}: {problem} ({paths.get(key) or 'no folder chosen'})")
-    p = subprocess.Popen([str(Path(paths[key]) / "jzintv.exe"), *jzintv_args(options),
-                          "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
-                          str(rom)], cwd=BUILD)
+        folder = paths.get(key) or "no folder chosen"
+        raise RuntimeError(f"{options['emulator']}: {problem} ({folder})")
+    jzintv = subprocess.Popen([str(Path(paths[key]) / "jzintv.exe"), *jzintv_args(options),
+                               "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
+                               str(rom)], cwd=BUILD)
     if options["right_stick"] == "1":
-        start_right_stick(p)
-    return p
+        start_right_stick(jzintv)
+    return jzintv
 
 
 def main():
@@ -300,26 +315,26 @@ def main():
     ap.add_argument("--mods", help="comma-separated MOD_* names, 'hack', or 'none' "
                     "(default: last selection in tron_settings.ini)")
     ap.add_argument("--run", action="store_true", help="start jzIntv after building")
-    a = ap.parse_args()
+    args = ap.parse_args()
     paths, mods = load_settings()
     needed = ["jzintv", "retail_rom"]
-    if a.action == "run" or a.run:
+    if args.action == "run" or args.run:
         needed.append("bios")
     problems = check_paths(paths)
     missing = [f"{k}: {problems[k]} ({paths[k]})" for k in needed if problems[k]]
     if missing:
         sys.exit("Files not ready (set them in the launcher or tron_settings.ini [paths]):\n  "
                  + "\n  ".join(missing))
-    if a.action == "verify":
+    if args.action == "verify":
         sys.exit(0 if verify() else 1)
-    if a.action == "build":
-        if a.mods:
+    if args.action == "build":
+        if args.mods:
             mods = {"hack": HACK_PRESET, "none": []}.get(
-                a.mods.lower(), [m.strip() for m in a.mods.split(",")])
+                args.mods.lower(), [name.strip() for name in args.mods.split(",")])
         assemble(mods, paths=paths)
         save_settings(paths, mods)
         print("built build/tron_mod.bin with:", ", ".join(mods) or "no mods")
-    if a.action == "run" or a.run:
+    if args.action == "run" or args.run:
         run(paths)
 
 
