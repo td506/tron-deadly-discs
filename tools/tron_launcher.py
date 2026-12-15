@@ -1,40 +1,55 @@
-"""The TRON Deadly Discs launcher window: pick mods, display and controller,
-check the files it needs, then Play.  Choices are saved to tron_settings.ini;
-tron_build.py does the building and starts jzIntv."""
+"""The TRON Deadly Discs launcher window: pick mods, look and controller, check the files it
+needs, then Play.  Choices are saved to tron_settings.ini; tron_build.py does the building and
+starts jzIntv.
+
+Pictures come from the player's own files: sprites from the ROM, screenshots from the test build,
+and box art from art/boxart.png if there is one.  The launcher works without any of them."""
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
+import launcher_style as style
+import previews
 import right_stick
 import tron_build as tb
+from launcher_scene import Scene
+from launcher_style import (DEEP, GREEN, MUTED, NAVY, ORANGE, PINK, RED, STRIPES, TEAL,
+                            WHITE, YELLOW, outlined_button, text)
 
-MOD_GROUPS = [  # (heading, MOD_* symbols)
-    ("Look", ["MOD_COLORS", "MOD_RECOG_NO_SHIELD", "MOD_RECOG_BIG_EYE", "MOD_DEREZZED"]),
-    ("Scoring", ["MOD_START_SCORE", "MOD_POINT_TIER", "MOD_TOP_TIER", "MOD_CROSS_SCORE"]),
-    ("Gameplay", ["MOD_TRON_SPEED", "MOD_WALL_SLIDE", "MOD_RECOG_OPEN_GAP"]),
-    ("Variant", ["MOD_TRONBIN_BRANCH"]),
+MOD_COLUMNS = [  # Two columns of (heading, MOD_* symbols)
+    [("LOOK", ["MOD_COLORS", "MOD_RECOG_NO_SHIELD", "MOD_RECOG_BIG_EYE", "MOD_DEREZZED"]),
+     ("VARIANT", ["MOD_TRONBIN_BRANCH"])],
+    [("GAMEPLAY", ["MOD_TRON_SPEED", "MOD_WALL_SLIDE", "MOD_RECOG_OPEN_GAP"]),
+     ("SCORING", ["MOD_START_SCORE", "MOD_POINT_TIER", "MOD_TOP_TIER", "MOD_CROSS_SCORE"])],
 ]
 SMOOTHING_ABOUT = {
     "Off (sharp pixels)": "Square pixels, the original look.",
     "Scale2x": "Rounds off jagged diagonal edges; keeps the colours flat.",
     "Scale3x": "Like Scale2x with a finer result. Best at 3x or larger.",
 }
-FILES = [  # (settings key, label, folder or file)
+FILES = [  # (settings key, label, what to browse for)
     ("jzintv", "jzIntv (bin folder)", "folder"),
     ("bios", "Intellivision BIOS", "folder"),
-    ("retail_rom", "TRON cartridge ROM", "file"),
+    ("retail_rom", "TRON cartridge ROM", "rom"),
     ("jzintv_test", "Test jzIntv build (optional, bin folder)", "folder"),
+    ("hd_pack", "HD art (optional, needs the test build)", "pack"),
 ]
-OPTIONAL_FILES = {"jzintv_test"}
+FILE_TYPES = {"rom": ("Intellivision ROM", "*.bin *.int *.rom"), "pack": ("HD art pack", "*.jzhd")}
+OPTIONAL_FILES = {"jzintv_test", "hd_pack"}
+BOX_ART = tb.ROOT / "art" / "boxart.png"
 
-
-NOT_READY = "Fix the files marked in red first (Browse... to point at them)."
+NOT_READY = "Some files are missing: see the Settings page."
 CONTROLLER_HELP = (
-    "Xbox-style controller: left stick moves, right stick or D-pad throws, A blocks.\n"
+    "Left stick moves, right stick or D-pad throws, A blocks.\n"
     "Keyboard: arrow keys move, number keys 1-9 throw.\n"
-    "Quit Steam first (or turn off Steam Input for Xbox controllers).")
-INDENT = (10, 0)        # Left and right padding, for anything that belongs to the line above it.
+    "Quit Steam first, or turn off Steam Input.")
+
+WIDTH, HEIGHT = 980, 760
+PANEL = 14, 50, WIDTH - 14, HEIGHT - 66         # The framed part between the red strips.
+PAGE_TOP = 264
+PREVIEW = 640, 400
+PREVIEW_TIME = 4000     # Milliseconds for each screenshot.
 
 
 class Launcher(tk.Tk):
@@ -44,109 +59,247 @@ class Launcher(tk.Tk):
         self.resizable(False, False)
         self.paths, selected = tb.load_settings()
         options = tb.load_options()
+        self.fonts = style.Fonts()
+        style.style_lists(self, self.fonts)
+        self.checks = style.DiscChecks(self.fonts)
+        self.iconphoto(True, self.checks.on)
+        self.mod_vars = {name: tk.BooleanVar(value=name in selected) for name in tb.MOD_NAMES}
+        self.hd_art = tk.BooleanVar(value=options["hd_art"] == "1")
+        self.screenshots = {}           # {HD or not: [images]}
+        self.shown = 0
+        self.controller = False
+        self.status = tk.StringVar(value="Ready.")
 
-        body = ttk.Frame(self, padding=12)
-        body.grid(sticky="nsew")
-        self.build_mods(body, selected)
-        self.build_options(body, options)
-        self.build_files(body)
-        self.build_buttons(body)
-
-    def build_mods(self, body, selected):
-        """The mods in groups, each with a grey description beside it, and the presets."""
-        box = ttk.LabelFrame(body, text="Mods", padding=8)
-        box.grid(row=0, column=0, sticky="ew")
-        about = {symbol: (label, description) for symbol, label, description, _ in tb.MODS}
-        self.mod_vars = {}
-        row = 0
-        for heading, symbols in MOD_GROUPS:
-            ttk.Label(box, text=heading, font=("Segoe UI", 9, "bold")).grid(
-                row=row, column=0, columnspan=2, sticky="w", pady=(6 if row else 0, 0))
-            row += 1
-            for symbol in symbols:
-                label, description = about[symbol]
-                chosen = tk.BooleanVar(value=symbol in selected)
-                self.mod_vars[symbol] = chosen
-                ttk.Checkbutton(box, text=label, variable=chosen).grid(
-                    row=row, column=0, sticky="w", padx=INDENT)
-                ttk.Label(box, text=description, foreground="gray").grid(
-                    row=row, column=1, sticky="w", padx=INDENT)
-                row += 1
-        presets = ttk.Frame(box)
-        presets.grid(row=row, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        ttk.Button(presets, text="Retail (no mods)", command=lambda: self.preset([])).grid(
-            row=0, column=0)
-        ttk.Button(presets, text="Hack.cfg preset",
-                   command=lambda: self.preset(tb.HACK_PRESET)).grid(row=0, column=1, padx=6)
-
-    def build_options(self, body, options):
-        """Display, controller and emulator."""
-        box = ttk.LabelFrame(body, text="Display and controller", padding=8)
-        box.grid(row=1, column=0, sticky="ew", pady=(8, 0))
-        self.display = self.add_choice(box, 0, "Screen", tb.DISPLAYS, options["display"])
-        self.smoothing = self.add_choice(box, 1, "Pixel smoothing", tb.SMOOTHING,
-                                         options["smoothing"])
-        self.smoothing_about = ttk.Label(box, foreground="gray")
-        self.smoothing_about.grid(row=2, column=1, sticky="w", padx=INDENT)
-        self.smoothing.trace_add("write", lambda *_: self.update_smoothing_about())
-        self.update_smoothing_about()
-
-        self.right_stick = tk.BooleanVar(value=options["right_stick"] == "1")
-        ttk.Checkbutton(box, text="Right stick throws the disc", variable=self.right_stick).grid(
-            row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        ttk.Label(box, foreground="gray", justify="left", text=CONTROLLER_HELP).grid(
-            row=4, column=0, columnspan=2, sticky="w", padx=(20, 0))
-        self.pad_status = ttk.Label(box)
-        self.pad_status.grid(row=5, column=0, columnspan=2, sticky="w", padx=(20, 0), pady=(4, 0))
-        self.poll_controller()
-
-        self.emulator = self.add_choice(box, 6, "Emulator", tb.EMULATORS, options["emulator"],
-                                        label_pady=(8, 0), list_pady=(8, 0))
-        ttk.Label(box, foreground="gray",
-                  text="Test build: the jzIntv in the Files box's test folder.").grid(
-            row=7, column=1, sticky="w", padx=INDENT)
-
-    @staticmethod
-    def add_choice(box, row, label, choices, current, label_pady=0, list_pady=2):
-        """A labelled drop-down list; returns its variable."""
-        ttk.Label(box, text=label).grid(row=row, column=0, sticky="w", pady=label_pady)
-        chosen = tk.StringVar(value=current)
-        ttk.Combobox(box, textvariable=chosen, values=list(choices), state="readonly",
-                     width=26).grid(row=row, column=1, sticky="w", padx=INDENT, pady=list_pady)
-        return chosen
-
-    def build_files(self, body):
-        """The files the launcher needs, each with a found / problem line."""
-        box = ttk.LabelFrame(body, text="Files", padding=8)
-        box.grid(row=2, column=0, sticky="ew", pady=(8, 0))
-        self.file_status = {}
-        for i, (key, label, kind) in enumerate(FILES):
-            ttk.Label(box, text=label).grid(row=2 * i, column=0, sticky="w")
-            ttk.Button(box, text="Browse...",
-                       command=lambda key=key, kind=kind: self.browse(key, kind)).grid(
-                row=2 * i, column=1, sticky="e", padx=INDENT)
-            status = ttk.Label(box, wraplength=470)
-            status.grid(row=2 * i + 1, column=0, columnspan=2, sticky="w", padx=INDENT,
-                        pady=(0, 4))
-            self.file_status[key] = status
-        box.columnconfigure(0, weight=1)
+        self.box = tk.Canvas(self, width=WIDTH, height=HEIGHT, bg=RED, highlightthickness=0)
+        self.box.pack()
+        self.draw_box()
+        self.scene = Scene(self.box, self.fonts, self.mod_vars["MOD_COLORS"].get,
+                           self.mod_vars["MOD_RECOG_OPEN_GAP"].get)
+        self.box.create_window(22, 58, window=self.scene, anchor="nw")
+        self.pages, self.tabs = {}, {}
+        for name, build in (("PLAY", self.build_play), ("MODS", self.build_mods),
+                            ("SETTINGS", lambda page: self.build_settings(page, options))):
+            page = tk.Frame(self.box, bg=NAVY)
+            build(page)
+            self.pages[name] = page
+            self.add_tab(name)
+        self.build_buttons()
+        self.show_page("PLAY")
         self.refresh_files()
+        self.poll_controller()
+        self.next_screenshot()
 
-    def build_buttons(self, body):
-        """Verify, Play (also on Enter) and the status line."""
-        bar = ttk.Frame(body)
-        bar.grid(row=3, column=0, sticky="ew", pady=(10, 0))
-        bar.columnconfigure(0, weight=1)
-        ttk.Button(bar, text="Verify", command=lambda: self.work(self.do_verify)).grid(
-            row=0, column=1, padx=(0, 6))
-        play = ttk.Button(bar, text="Play", command=lambda: self.work(self.do_play))
-        play.grid(row=0, column=2)
+    # --- The box ---
+
+    def draw_box(self):
+        """The red box with striped lines round its picture."""
+        left, top, right, bottom = PANEL
+        for n, color in enumerate((*STRIPES, NAVY)):
+            style.rounded(self.box, left + 2 * n, top + 2 * n, right - 2 * n, bottom - 2 * n,
+                          18 - 2 * n, color)
+        self.box.create_text(24, 25, text="TRON DEADLY DISCS", font=self.fonts.heading, fill=WHITE,
+                             anchor="w")
+        self.box.create_text(WIDTH - 24, 25, text="FOR INTELLIVISION, 1981", font=self.fonts.small,
+                             fill=WHITE, anchor="e")
+
+    def add_tab(self, name):
+        tab = tk.Button(self.box, text=name, font=self.fonts.label, relief="flat", bd=0, padx=20,
+                        pady=2, bg=NAVY, fg=MUTED, activebackground=NAVY, activeforeground=YELLOW,
+                        cursor="hand2", command=lambda: self.show_page(name))
+        self.box.create_window(30 + 130 * len(self.tabs), 230, window=tab, anchor="nw", width=120,
+                               height=26)
+        self.tabs[name] = tab
+
+    def show_page(self, name):
+        self.box.delete("page")
+        self.box.create_window(30, PAGE_TOP, window=self.pages[name], anchor="nw", tags="page",
+                               width=WIDTH - 60, height=HEIGHT - 76 - PAGE_TOP)
+        for other, tab in self.tabs.items():
+            tab.config(fg=YELLOW if other == name else MUTED)
+        x = 30 + 130 * list(self.tabs).index(name)
+        for n, color in enumerate(STRIPES):
+            self.box.create_line(x, 257 + 2 * n, x + 120, 257 + 2 * n, fill=color, width=2,
+                                 tags="page")
+
+    def build_buttons(self):
+        """Play (also on Enter), the status, and what is switched on, along the red strip."""
+        self.box.create_text(24, HEIGHT - 45, text="", font=self.fonts.label, fill=WHITE,
+                             anchor="w", width=WIDTH - 250, tags="status")
+        self.box.create_text(24, HEIGHT - 20, text="", font=self.fonts.small, fill=WHITE,
+                             anchor="w", tags="summary")
+        for chosen in (*self.mod_vars.values(), self.hd_art):
+            chosen.trace_add("write", lambda *_: self.update_summary())
+        self.status.trace_add("write", lambda *_: self.box.itemconfig(
+            "status", text=self.status.get()))
+        self.status.set("Ready.")
+        play = outlined_button(self.box, "PLAY", lambda: self.work(self.do_play), self.fonts,
+                               color=WHITE, size=self.fonts.play)
+        self.box.create_window(WIDTH - 24, HEIGHT - 33, window=play.master, anchor="e", width=170,
+                               height=50)
         play.focus_set()
         self.bind("<Return>", lambda event: play.invoke())
 
-        self.status = tk.StringVar(value="Ready.")
-        ttk.Label(body, textvariable=self.status, wraplength=520).grid(
-            row=4, column=0, sticky="w", pady=(8, 0))
+    # --- Pages ---
+
+    def build_play(self, page):
+        """A screenshot in the chosen look, beside the look buttons and the box art."""
+        screen = tk.Frame(page, bg=TEAL)
+        screen.place(x=0, y=0, width=PREVIEW[0] + 4, height=PREVIEW[1] + 4)
+        self.preview = tk.Label(screen, bg=DEEP, fg=MUTED, font=self.fonts.body)
+        self.preview.place(x=2, y=2, width=PREVIEW[0], height=PREVIEW[1])
+
+        side = tk.Frame(page, bg=NAVY)
+        side.place(x=664, y=0, width=256, height=410)
+        looks = tk.Frame(side, bg=NAVY)
+        looks.pack(fill="x")
+        self.look_buttons = {}
+        for hd, words in ((False, "1981"), (True, "NEON")):
+            button = outlined_button(looks, words, lambda hd=hd: self.choose_look(hd), self.fonts,
+                                     size=self.fonts.label)
+            button.master.pack(side="left", fill="x", expand=True, padx=(0, 0 if hd else 8))
+            self.look_buttons[hd] = button
+        self.box_art = self.load_box_art()
+        if self.box_art:
+            tk.Label(side, image=self.box_art, bg=NAVY, bd=0).pack(anchor="w", pady=(10, 0))
+
+    @staticmethod
+    def load_box_art():
+        """art/boxart.png at half size, or None."""
+        try:
+            return tk.PhotoImage(file=BOX_ART).subsample(2) if BOX_ART.is_file() else None
+        except tk.TclError:
+            return None                 # Not a picture Tk can read; it is only decoration.
+
+    def build_mods(self, page):
+        """Every mod with its description, and the presets."""
+        about = {symbol: (label, description) for symbol, label, description, _ in tb.MODS}
+        for n, groups in enumerate(MOD_COLUMNS):
+            column = tk.Frame(page, bg=NAVY)
+            column.place(x=462 * n, y=0, width=456, height=416)
+            for heading, symbols in groups:
+                text(column, heading, ORANGE, font=self.fonts.heading).pack(anchor="w", pady=(4, 0))
+                for symbol in symbols:
+                    label, description = about[symbol]
+                    self.checks.add(column, label, self.mod_vars[symbol]).pack(anchor="w")
+                    text(column, description, MUTED, font=self.fonts.small).pack(
+                        anchor="w", padx=(28, 0), pady=(0, 2))
+        presets = tk.Frame(page, bg=NAVY)
+        presets.place(x=0, y=368)
+        for words, mods in (("ORIGINAL GAME", []), ("HACK.CFG PRESET", tb.HACK_PRESET)):
+            outlined_button(presets, words, lambda mods=mods: self.preset(mods),
+                            self.fonts).master.pack(side="left", padx=(0, 10))
+
+    def build_settings(self, page, options):
+        """Display and controller on the left, files on the right."""
+        left = tk.Frame(page, bg=NAVY)
+        left.place(x=0, y=0, width=420, height=416)
+        text(left, "DISPLAY", ORANGE, font=self.fonts.heading).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(4, 4))
+        self.display = self.add_choice(left, 1, "Screen", tb.DISPLAYS, options["display"])
+        self.smoothing = self.add_choice(left, 2, "Smoothing", tb.SMOOTHING, options["smoothing"])
+        about = text(left, color=MUTED, font=self.fonts.small, wraplength=280)
+        about.grid(row=3, column=1, sticky="w")
+
+        def describe(*_):
+            about.config(text=SMOOTHING_ABOUT.get(self.smoothing.get(), ""))
+        self.smoothing.trace_add("write", describe)
+        describe()
+        self.emulator = self.add_choice(left, 4, "Emulator", tb.EMULATORS, options["emulator"])
+        text(left, "NEON always uses the test build.", MUTED, font=self.fonts.small).grid(
+            row=5, column=1, sticky="w")
+
+        text(left, "CONTROLLER", ORANGE, font=self.fonts.heading).grid(
+            row=6, column=0, columnspan=2, sticky="w", pady=(18, 2))
+        self.right_stick = tk.BooleanVar(value=options["right_stick"] == "1")
+        self.checks.add(left, "Right stick throws the disc", self.right_stick).grid(
+            row=7, column=0, columnspan=2, sticky="w")
+        text(left, CONTROLLER_HELP, MUTED, font=self.fonts.small).grid(
+            row=8, column=0, columnspan=2, sticky="w", padx=(28, 0))
+        self.build_files(page)
+
+    def add_choice(self, parent, row, label, choices, current):
+        """A labelled drop-down list; returns its variable."""
+        text(parent, label, font=self.fonts.body).grid(row=row, column=0, sticky="w", pady=3)
+        chosen = tk.StringVar(value=current)
+        ttk.Combobox(parent, textvariable=chosen, values=list(choices), state="readonly", width=26,
+                     style="Box.TCombobox", font=self.fonts.body).grid(
+            row=row, column=1, sticky="w", padx=(14, 0), pady=3)
+        return chosen
+
+    def build_files(self, page):
+        """The files the launcher needs, each with a found / problem line."""
+        right = tk.Frame(page, bg=NAVY)
+        right.place(x=450, y=0, width=470, height=416)
+        right.columnconfigure(0, weight=1)
+        text(right, "FILES", ORANGE, font=self.fonts.heading).grid(row=0, column=0, sticky="w",
+                                                                   pady=(4, 4))
+        self.file_status = {}
+        for i, (key, label, kind) in enumerate(FILES):
+            text(right, label, font=self.fonts.body).grid(row=2 * i + 1, column=0, sticky="w")
+            outlined_button(right, "Browse", lambda key=key, kind=kind: self.browse(key, kind),
+                            self.fonts, size=self.fonts.small).master.grid(
+                row=2 * i + 1, column=1, rowspan=2, sticky="e", pady=4)
+            status = text(right, font=self.fonts.small)
+            status.grid(row=2 * i + 2, column=0, sticky="w", pady=(0, 8))
+            self.file_status[key] = status
+        outlined_button(right, "VERIFY THE MODS", lambda: self.work(self.do_verify),
+                        self.fonts).master.grid(row=12, column=0, sticky="w", pady=(10, 0))
+
+    # --- The look and its screenshots ---
+
+    def choose_look(self, hd):
+        """Switch between the original picture and the HD art, if its files are there."""
+        if hd and not self.hd_ready:
+            self.status.set("NEON needs the test build and an HD art file: see the Settings page.")
+            return
+        self.hd_art.set(hd)
+        self.update_look()
+
+    def update_look(self):
+        for hd, button in self.look_buttons.items():
+            button.master.config(bg=YELLOW if hd == self.hd_art.get() else TEAL)
+        self.show_screenshot()
+        self.load_screenshots()
+
+    def load_screenshots(self):
+        """Get the chosen look's screenshots, in the background since they may have to be made."""
+        hd = self.hd_art.get()
+        if hd in self.screenshots or self.problems["jzintv_test"] or not self.ready:
+            return
+        self.screenshots[hd] = None     # Asked for.
+        paths = dict(self.paths)
+
+        def fetch():
+            try:
+                files = previews.previews(paths, paths["hd_pack"] if hd else None)
+            except Exception as error:  # Only pictures: say so, and let the game be played.
+                self.after(0, self.status.set, f"No screenshots: {error}")
+                files = []
+            self.after(0, self.keep_screenshots, hd, files)
+        threading.Thread(target=fetch, daemon=True).start()
+
+    def keep_screenshots(self, hd, files):
+        images = [tk.PhotoImage(file=path) for path in files]
+        self.screenshots[hd] = [image if image.width() >= PREVIEW[0] else image.zoom(2)
+                                for image in images]
+        self.show_screenshot()
+
+    def show_screenshot(self):
+        images = self.screenshots.get(self.hd_art.get())
+        if images:
+            self.preview.config(image=images[self.shown % len(images)])
+        else:
+            words = ("Taking screenshots of your game..." if self.hd_art.get() in self.screenshots
+                     and images is None else
+                     "No screenshots.\nThey need the test build (Settings page).")
+            self.preview.config(image="", text=words)
+
+    def next_screenshot(self):
+        self.shown += 1
+        self.show_screenshot()
+        self.after(PREVIEW_TIME, self.next_screenshot)
+
+    # --- Choices ---
 
     def preset(self, mods):
         """Select exactly these mods."""
@@ -156,21 +309,22 @@ class Launcher(tk.Tk):
     def selected(self):
         return [symbol for symbol, chosen in self.mod_vars.items() if chosen.get()]
 
+    def update_summary(self):
+        """Say in one line what Play will start."""
+        self.box.itemconfig("summary", text="    ".join((
+            count_mods(self.selected()) + " on",
+            "NEON picture" if self.hd_art.get() else "1981 picture",
+            "Controller connected" if self.controller else "No controller (the keyboard works)")))
+
     def options(self):
         return {"display": self.display.get(), "smoothing": self.smoothing.get(),
                 "right_stick": "1" if self.right_stick.get() else "0",
-                "emulator": self.emulator.get()}
-
-    def update_smoothing_about(self):
-        self.smoothing_about.config(text=SMOOTHING_ABOUT.get(self.smoothing.get(), ""))
+                "emulator": self.emulator.get(), "hd_art": "1" if self.hd_art.get() else "0"}
 
     def poll_controller(self):
         """Show whether a controller is connected, every two seconds."""
-        if right_stick.controller_connected():
-            self.pad_status.config(text="Controller: connected", foreground="green")
-        else:
-            self.pad_status.config(text="Controller: none found (the keyboard works either way)",
-                                   foreground="gray")
+        self.controller = right_stick.controller_connected()
+        self.update_summary()
         self.after(2000, self.poll_controller)
 
     def browse(self, key, kind):
@@ -182,25 +336,35 @@ class Launcher(tk.Tk):
         else:
             chosen = filedialog.askopenfilename(
                 parent=self, initialdir=current.parent if current.parent.is_dir() else None,
-                filetypes=[("Intellivision ROM", "*.bin *.int *.rom"), ("All files", "*.*")])
+                filetypes=[FILE_TYPES[kind], ("All files", "*.*")])
         if chosen:
             self.paths[key] = str(Path(chosen))
             tb.save_settings(self.paths, self.selected())
+            self.screenshots.clear()
             self.refresh_files()
 
     def refresh_files(self):
         """Check every file again; Play and Verify wait until the needed ones are there."""
-        problems = tb.check_paths(self.paths)
+        self.problems = tb.check_paths(self.paths)
         for key, label in self.file_status.items():
-            problem = problems[key]
+            problem = self.problems[key]
             if key in OPTIONAL_FILES and problem == "not set":
-                label.config(text="Optional, not set", foreground="gray")
-                continue
-            result = f"Problem: {problem}" if problem else "OK"
-            label.config(text=f"{result}  {self.paths[key]}",
-                         foreground="red" if problem else "green")
-        self.ready = not any(problem for key, problem in problems.items()
+                label.config(text="Not set", fg=MUTED)
+            else:
+                label.config(text=f"Problem: {problem}" if problem else shorten(self.paths[key]),
+                             fg=PINK if problem else GREEN)
+        self.ready = not any(problem for key, problem in self.problems.items()
                              if key not in OPTIONAL_FILES)
+        self.hd_ready = not self.problems["jzintv_test"] and not self.problems["hd_pack"]
+        if not self.hd_ready:
+            self.hd_art.set(False)
+        if not self.ready:
+            self.status.set(NOT_READY)
+        self.scene.load(None if self.problems["retail_rom"]
+                        else Path(self.paths["retail_rom"]).read_bytes())
+        self.update_look()
+
+    # --- Actions ---
 
     def work(self, action):
         """Run an action without freezing the window; what it returns becomes the status line."""
@@ -223,14 +387,25 @@ class Launcher(tk.Tk):
         tb.save_settings(self.paths, mods)
         tb.save_options(options)
         tb.run(self.paths, options=options)
-        return f"Running with {len(mods)} mod(s). build\\tron_mod.bin is the built ROM."
+        return f"Running with {count_mods(mods)}."
 
     def do_verify(self):
         if not self.ready:
             return NOT_READY
         lines = []
         ok = tb.verify(lines.append)
-        return ("All checks passed. " if ok else "CHECK FAILED. ") + " | ".join(lines)
+        if ok:
+            return f"All {len(lines)} checks passed."
+        return "CHECK FAILED. " + " | ".join(line for line in lines if "FAIL" in line)
+
+
+def count_mods(mods):
+    return "No mods" if not mods else "1 mod" if len(mods) == 1 else f"{len(mods)} mods"
+
+
+def shorten(path, limit=58):
+    """The end of a long path, which is the part that tells files apart."""
+    return path if len(path) <= limit else "..." + path[3 - limit:]
 
 
 if __name__ == "__main__":

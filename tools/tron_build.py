@@ -12,6 +12,7 @@ tron_settings.ini next to this repo's README.
 import argparse
 import configparser
 import hashlib
+import os
 import re
 import subprocess
 import sys
@@ -35,6 +36,7 @@ DEFAULT_PATHS = {
                       / "TRON - Deadly Discs (1981)(Mattel).bin"),
     "tronbin_rom": str(ROOT / "tron.bin"),
     "jzintv_test": "",      # optional second jzIntv bin folder, e.g. a build from source
+    "hd_pack": "",          # optional HD art (.jzhd), which needs a jzintv-hd test build
 }
 
 # (symbol, label, description, on in Hack.cfg)
@@ -205,11 +207,12 @@ SMOOTHING = {"Off (sharp pixels)": 0, "Scale2x": 1, "Scale3x": 2}
 EMULATORS = {"Stock jzIntv": "jzintv", "Test build": "jzintv_test"}
 
 DEFAULT_OPTIONS = {"display": "Window 2x (640 x 400)", "smoothing": "Off (sharp pixels)",
-                   "right_stick": "1", "emulator": "Stock jzIntv"}
+                   "right_stick": "1", "emulator": "Stock jzIntv", "hd_art": "0"}
 
 
 def load_options():
-    """[options] from tron_settings.ini (display, smoothing, right_stick, emulator)."""
+    """[options] from tron_settings.ini (display, smoothing, right_stick, emulator,
+    hd_art)."""
     cp = configparser.ConfigParser()
     cp.optionxform = str
     cp.read(SETTINGS)
@@ -261,8 +264,8 @@ GROM_SHA1 = "f9608bb4ad1cfe3640d02844c7ad8e0bcd974917"
 
 
 def check_paths(paths):
-    """{'jzintv'|'bios'|'retail_rom'|'jzintv_test': problem or ''} for the launcher's file checks.
-    jzintv_test is optional: 'not set' is only a problem when the Test build is selected."""
+    """{'jzintv'|'bios'|'retail_rom'|'jzintv_test'|'hd_pack': problem or ''} for the launcher.
+    The last two are optional: 'not set' only matters once the Test build or HD art is chosen."""
     def file_sha1(p):
         return sha1(p.read_bytes()) if p.is_file() else None
 
@@ -278,7 +281,9 @@ def check_paths(paths):
             bios_problems.append(f"{name} is not the standard dump")
     rom = file_sha1(Path(paths["retail_rom"]))
     test = paths.get("jzintv_test", "")
+    pack = paths.get("hd_pack", "")
     return {
+        "hd_pack": "not set" if not pack else "" if Path(pack).is_file() else "no such file",
         "jzintv_test": ("not set" if not test
                         else "" if (Path(test) / "jzintv.exe").is_file() else "missing jzintv.exe"),
         "jzintv": "missing " + ", ".join(missing) if missing else "",
@@ -300,14 +305,17 @@ def run(paths=None, rom=None, options=None):
     options = options or load_options()
     rom = rom or BUILD / "tron_mod.bin"
     bios = Path(paths["bios"])
-    key = EMULATORS[options["emulator"]]
-    problem = check_paths(paths)[key]
-    if problem:
-        folder = paths.get(key) or "no folder chosen"
-        raise RuntimeError(f"{options['emulator']}: {problem} ({folder})")
+    hd_art = options["hd_art"] == "1"
+    key = "jzintv_test" if hd_art else EMULATORS[options["emulator"]]
+    problems = check_paths(paths)
+    for needed in [key, "hd_pack"] if hd_art else [key]:
+        if problems[needed]:
+            chosen = paths.get(needed) or "nothing chosen"
+            raise RuntimeError(f"{needed}: {problems[needed]} ({chosen})")
+    env = {**os.environ, "JZINTV_HD_PACK": paths["hd_pack"]} if hd_art else None
     jzintv = subprocess.Popen([str(Path(paths[key]) / "jzintv.exe"), *jzintv_args(options),
                                "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
-                               str(rom)], cwd=BUILD)
+                               str(rom)], cwd=BUILD, env=env)
     if options["right_stick"] == "1":
         start_right_stick(jzintv)
     return jzintv

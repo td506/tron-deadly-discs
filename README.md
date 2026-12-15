@@ -33,8 +33,8 @@ One launcher window sets everything up and starts the game:
 
 ## Setup
 
-The launcher's **Files** box shows whether each file was found and has the
-right hash. Use **Browse...** to point at them. By default it looks inside
+The launcher's **Settings** page shows whether each file was found and has the
+right hash. Use **Browse** to point at them. By default it looks inside
 this folder:
 
 | File | Default location |
@@ -52,15 +52,22 @@ reassembles to the exact same bytes.
 
 Double-click `launch_tron.bat`. The launcher window has:
 
-| Section | Options |
+| Page | What is on it |
 |---|---|
-| Mods | Look, Scoring and Variant mods, each described; **Retail** and **Hack.cfg preset** buttons |
-| Display and controller | Window 2x/3x/4x or fullscreen; pixel smoothing (off, Scale2x, Scale3x); right-stick throws on/off; controller status; emulator (stock or a test build) |
-| Files | jzIntv, BIOS and cartridge ROM, each checked; optional test jzIntv folder |
+| Play | The picture: **1981** (the original) or **NEON** (HD art), with screenshots of your own game in each |
+| Mods | Every mod with a description; **Original game** and **Hack.cfg preset** buttons |
+| Settings | Window 2x/3x/4x or fullscreen; pixel smoothing (off, Scale2x, Scale3x); right-stick throws on/off; emulator (stock or a test build); the files, each checked; **Verify** |
 
 **Play** (or Enter) builds the ROM with the ticked mods and starts jzIntv.
-**Verify** checks that the source still rebuilds the known ROMs. Settings are
-saved in `tron_settings.ini`. From a shell:
+**Verify the mods** checks that the source still rebuilds the known ROMs. Settings are
+saved in `tron_settings.ini`.
+
+NEON and the screenshots need a test build of jzIntv that can draw HD art, and NEON
+also needs an art pack (`.jzhd`); neither is included here. The running figures are
+read from your ROM. A picture saved as `art/boxart.png` (about 500 x 693) is shown
+as the box art.
+
+From a shell:
 
 ```
 py tools/tron_build.py verify
@@ -106,7 +113,8 @@ How it works, for anyone adapting it:
 | `tools/trace_session.py` | Play under jzIntv's attribute logger; merges into coverage.txt |
 | `launch_tron.bat` | Opens the launcher (checks Python is installed) |
 | `tools/tron_build.py` | Assemble, verify, run; display/controller options; file checks |
-| `tools/tron_launcher.py` | The launcher window |
+| `tools/tron_launcher.py` | The launcher window, with `launcher_style.py` (colors, controls) and `launcher_scene.py` (the moving picture) |
+| `tools/previews.py` | Takes the launcher's screenshots, into `build/` |
 | `tools/right_stick.py` | Right stick -> throw keys (see Controls) |
 | `tools/tron.kbd` | jzIntv controller bindings |
 | `tools/make_portable.py` | Makes a folder that plays on another Windows PC with nothing installed (holds game files: keep it private) |
