@@ -53,6 +53,8 @@ MODS = [
     ("MOD_DEREZZED", "DEREZZED!", "Game-over text reads DEREZZED!", True),
     ("MOD_TRON_SPEED", "Tron 25% faster",
      "Speed is also his energy, so he's tougher; a hit slows his disc too", False),
+    ("MOD_RECOG_OPEN_GAP", "Recognizer: open gap",
+     "Nothing blocks a disc level with the eye; it still has to be white", False),
     ("MOD_WALL_SLIDE", "Slide along side walls",
      "Up and down keep working when Tron touches a side wall", False),
     ("MOD_TRONBIN_BRANCH", "tron.bin branch",
@@ -61,8 +63,9 @@ MODS = [
 MOD_NAMES = [name for name, _, _, _ in MODS]
 HACK_PRESET = [name for name, _, _, in_hack_cfg in MODS if in_hack_cfg]
 
-# What MOD_TRON_SPEED and MOD_WALL_SLIDE may change, for verify.
+# What these mods may change, for verify.
 TRON_SPEED_WORDS = {0x5107: 0x13, 0x5108: 0x13, 0x5453: 0x13, 0x545B: 0x19, 0x5461: 0x1F}
+OPEN_GAP_WORDS = {0x531F: 0, 0x5328: 0}
 WALL_SLIDE_BLOCKS = ((0x556A, 0x558A), (0x5ED7, 0x5EE3))
 
 
@@ -156,6 +159,8 @@ def verify(log=print):
                        apply_patches(retail, cfg_patches(True))))
     checks.append(("Tron speed == retail + its 5 words", ["MOD_TRON_SPEED"],
                    apply_patches(retail, TRON_SPEED_WORDS)))
+    checks.append(("open gap == retail + its 2 words", ["MOD_RECOG_OPEN_GAP"],
+                   apply_patches(retail, OPEN_GAP_WORDS)))
     ok = True
     for name, mods, expected in checks:
         good = assemble(mods, "verify") == expected

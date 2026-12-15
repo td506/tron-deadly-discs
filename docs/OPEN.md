@@ -1,16 +1,28 @@
 # Open questions
 
+## MOD_RECOG_OPEN_GAP in play
+
+Run on 2026-12-15 with a disc launched from memory at a white eye, with Tron protected in a throwaway ROM. On retail, 192
+straight throws from the left or right at six heights, over the whole flap and eye cycle, never killed it: the two moving
+pixels of the shield picture broke the disc first. With them gone every throw from those sides at the gap's height
+(within half a pixel) did. Angled and vertical throws sometimes killed it, equally with and without the flaps.
+
+- **Claim:** this makes the Recognizer reasonable to kill in real play.
+- **Evidence:** launched discs only, with the Recognizer held still. Not played.
+- **Cheapest way to settle:** leave a door open until the eye turns white, then throw from the side.
+
 ## MOD_WALL_SLIDE in play
 
 Run on 2026-12-15 with scripted input and hits disabled: retail ignores up and down at the left wall and stops Tron going
 up the right one; with the mod he moves along both. Side doors still let him through, as on retail.
 
-- **Claim:** it feels right with a stick, and blocking, being hit and the Recognizer still work next to a wall.
-- **Evidence:** straight up and down only. Diagonals, blocking and top/bottom walls were not run.
+- **Played** by the user on 2026-12-15: "looked fine".
+- **Claim:** blocking, being hit and the Recognizer still work next to a wall.
+- **Evidence:** nothing went wrong in that play; those cases were not checked one by one.
 - **Also seen, on retail too:** holding a direction into an open side door sends Tron round and round through the
   opposite door (likely the "stick stuck in a loop" from play; not confirmed). After a hit he stands still until the
   stick changes direction.
-- **Cheapest way to settle:** play with it on and run along all four walls.
+- **Cheapest way to settle:** note anything odd beside a wall in normal play.
 
 ## MOD_TRON_SPEED in play
 

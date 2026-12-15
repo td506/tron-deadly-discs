@@ -75,6 +75,19 @@
         ENDI
 
 ;; ------------------------------------------------------------------------ ;;
+;;  Recognizer eye: the gap beside it stays open                            ;;
+;; ------------------------------------------------------------------------ ;;
+;;  Retail's shield picture has two pixels that step up and down at the     ;;
+;;  ends of the gap, and touching the shield destroys a disc.  Without them ;;
+;;  a disc level with the gap reaches the eye.  A pink eye still breaks it. ;;
+        IF MOD_RECOG_OPEN_GAP
+        ORG     MobGraphics + 8 * $32 + 2       ; $531F (retail $42)
+        DECLE   $00
+        ORG     MobGraphics + 8 * $33 + 3       ; $5328 (retail $42)
+        DECLE   $00
+        ENDI
+
+;; ------------------------------------------------------------------------ ;;
 ;;  Recognizer eye: bigger, easier to hit (Hack.cfg)                        ;;
 ;; ------------------------------------------------------------------------ ;;
         IF MOD_RECOG_BIG_EYE
