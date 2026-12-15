@@ -109,6 +109,8 @@ How it works, for anyone adapting it:
 | `tools/tron_launcher.py` | The launcher window |
 | `tools/right_stick.py` | Right stick -> throw keys (see Controls) |
 | `tools/tron.kbd` | jzIntv controller bindings |
+| `tools/make_portable.py` | Makes a folder that plays on another Windows PC with nothing installed (holds game files: keep it private) |
+| `tools/portable_play.py` | What that folder starts |
 | `docs/OPEN.md` | Assumptions not yet confirmed, and how to settle each |
 | `tron.bin`, `Tron Deadly Discs (Hack).cfg` | Optional third-party files `verify` also checks against, if present; not included |
 

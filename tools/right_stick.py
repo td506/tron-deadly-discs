@@ -80,9 +80,11 @@ def controller_connected():
     return read_stick() is not None
 
 
-def main():
-    pid = int(sys.argv[1])
+def main(pid):
+    """Turn flicks into key presses until the process with this id ends."""
     proc = kernel32.OpenProcess(0x00100000, False, pid)     # SYNCHRONIZE
+    if not proc:
+        return                                              # It already ended.
     held = None
     try:
         while kernel32.WaitForSingleObject(proc, 0) != 0:    # until jzIntv exits
@@ -102,4 +104,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(int(sys.argv[1]))
