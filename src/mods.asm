@@ -124,6 +124,47 @@
         ENDI
 
 ;; ------------------------------------------------------------------------ ;;
+;;  Tron slides along the side walls.  Retail stops him dead on touching     ;;
+;;  one and then ignores directions: straight up and down at the left wall,  ;;
+;;  up at the right one.  This drops that filter (its words hold WallSlide), ;;
+;;  puts him back on the wall's slanted edge and keeps his up/down speed.    ;;
+;;  Doors still work, but only when he moves toward one.                     ;;
+;; ------------------------------------------------------------------------ ;;
+        IF MOD_WALL_SLIDE
+        ORG     $556A                   ; in SetPairDirection: the filter, to $558A
+        B       SetPairDirection_558B
+WallSlide:                              ; R1 -> Tron's velocity word
+        MVI     ArgB,   R0              ; his Y
+        SUBI    #9,     R0
+        SLR     R0,     2
+        SLR     R0,     1               ; R0 = how many 8-line steps down the slope
+        SUBI    #2,     R1
+        MVI@    R1,     R2              ; X, pixels in the high byte: negative on the right half
+        TSTR    R2
+        BMI     WallSlideRight
+        NEGR    R0
+        SUBI    #$7F,   R0              ; left edge is $14 - steps
+WallSlideRight:
+        ADDI    #$93,   R0              ; right edge is $93 + steps
+        SWAP    R0,     1
+        MVO@    R0,     R1
+        ADDI    #2,     R1
+        MVI@    R1,     R0
+        ANDI    #$FF,   R0              ; no sideways speed
+        MVO@    R0,     R1
+        B       Tick1_5E9F
+WallSlideEnd:
+        ORG     Tick1_5ED7              ; to $5EE3: Tron is past a side wall's edge
+        MVI@    R1,     R0
+        SWAP    R0,     1
+        ANDI    #$FF,   R0
+        BEQ     WallSlide               ; only moving up or down
+        JSR     R5,     DoorHit
+        BC      Tick1_5E9F
+        B       WallSlide
+        ENDI
+
+;; ------------------------------------------------------------------------ ;;
 ;;  tron.bin variant: the branch at $56EB in L_56CE (hit/collision test,    ;;
 ;;  result in carry) goes to CLRC instead of SETC when the object's type    ;;
 ;;  field (R1+5) is not 4.  Unknown whether this is a bad dump or a hack.   ;;

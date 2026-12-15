@@ -12,7 +12,7 @@ import tron_build as tb
 MOD_GROUPS = [  # (heading, MOD_* symbols)
     ("Look", ["MOD_COLORS", "MOD_RECOG_NO_SHIELD", "MOD_RECOG_BIG_EYE", "MOD_DEREZZED"]),
     ("Scoring", ["MOD_START_SCORE", "MOD_POINT_TIER", "MOD_TOP_TIER", "MOD_CROSS_SCORE"]),
-    ("Gameplay", ["MOD_TRON_SPEED"]),
+    ("Gameplay", ["MOD_TRON_SPEED", "MOD_WALL_SLIDE"]),
     ("Variant", ["MOD_TRONBIN_BRANCH"]),
 ]
 SMOOTHING_ABOUT = {

@@ -1,5 +1,17 @@
 # Open questions
 
+## MOD_WALL_SLIDE in play
+
+Run on 2026-12-15 with scripted input and hits disabled: retail ignores up and down at the left wall and stops Tron going
+up the right one; with the mod he moves along both. Side doors still let him through, as on retail.
+
+- **Claim:** it feels right with a stick, and blocking, being hit and the Recognizer still work next to a wall.
+- **Evidence:** straight up and down only. Diagonals, blocking and top/bottom walls were not run.
+- **Also seen, on retail too:** holding a direction into an open side door sends Tron round and round through the
+  opposite door (likely the "stick stuck in a loop" from play; not confirmed). After a hit he stands still until the
+  stick changes direction.
+- **Cheapest way to settle:** play with it on and run along all four walls.
+
 ## MOD_TRON_SPEED in play
 
 Settled in wave 1 by `tools/measure_speed.py` (retail and mod, same scripted input), whose output shows all of this:

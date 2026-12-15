@@ -48,6 +48,7 @@ MODS = [
     ("MOD_RECOG_BIG_EYE", "Recognizer: bigger eye", "Eye is easier to hit", True),
     ("MOD_DEREZZED", "DEREZZED!", "Game-over text reads DEREZZED!", True),
     ("MOD_TRON_SPEED", "Tron 25% faster", "Speed is also his energy, so he's tougher; a hit slows his disc too", False),
+    ("MOD_WALL_SLIDE", "Slide along side walls", "Up and down keep working when Tron touches a side wall", False),
     ("MOD_TRONBIN_BRANCH", "tron.bin branch", "Hit test at $56EB as in the variant ROM tron.bin", False),
 ]
 MOD_NAMES = [m[0] for m in MODS]
@@ -149,6 +150,11 @@ def verify(log=print):
         good = assemble(mods, "verify") == expected
         ok &= good
         log(f"{'PASS' if good else 'FAIL'}  {name}")
+    slide = assemble(["MOD_WALL_SLIDE"], "verify")
+    changed = [0x5000 + i // 2 for i in range(0, len(retail), 2) if slide[i:i + 2] != retail[i:i + 2]]
+    good = len(slide) == len(retail) and all(0x556A <= a <= 0x558A or 0x5ED7 <= a <= 0x5EE3 for a in changed)
+    ok &= good
+    log(f"{'PASS' if good else 'FAIL'}  wall slide changes only its two code blocks")
     for m in MOD_NAMES:
         assemble([m], "verify")
     log(f"PASS  each of the {len(MOD_NAMES)} mods assembles on its own")
