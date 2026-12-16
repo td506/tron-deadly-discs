@@ -55,7 +55,7 @@ Double-click `launch_tron.bat`. The launcher window has:
 | Page | What is on it |
 |---|---|
 | Play | The picture: **1981** (the original) or **NEON** (HD art), with screenshots of your own game in each |
-| Mods | Every mod with a description; **Original game** and **Hack.cfg preset** buttons |
+| Mods | Every mod with a description, and a tag on those that recreate someone else's work; **Original game** and **Hack.cfg preset** buttons |
 | Settings | Window 2x/3x/4x or fullscreen; pixel smoothing (off, Scale2x, Scale3x); right-stick throws on/off; emulator (stock or a test build); the files, each checked; **Verify** |
 
 **Play** (or Enter) builds the ROM with the ticked mods and starts jzIntv.
@@ -173,7 +173,9 @@ EXEC routine names (`X_VEL_DIR`, `X_MOTION_ON`, ...) come from disassembling
 The mods marked "Hack.cfg" in `src/mods.asm` (recolors, big starting score,
 first point tier, Recognizer without shield / bigger eye, DEREZZED!) recreate the
 `[macro]` patches in "Tron Deadly Discs (Hack).cfg", a jzIntv config found online
-with no author named. If it's yours, open an issue and it will be credited here.
+with no author named. `MOD_TRONBIN_BRANCH` recreates `tron.bin`, a variant ROM also
+found online with no author named. The launcher's Mods page marks each of these. If
+either is yours, open an issue and it will be credited here.
 
 ## License
 

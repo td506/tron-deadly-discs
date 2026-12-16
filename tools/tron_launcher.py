@@ -23,6 +23,10 @@ MOD_COLUMNS = [  # Two columns of (heading, MOD_* symbols)
     [("GAMEPLAY", ["MOD_TRON_SPEED", "MOD_WALL_SLIDE", "MOD_RECOG_OPEN_GAP"]),
      ("SCORING", ["MOD_START_SCORE", "MOD_POINT_TIER", "MOD_TOP_TIER", "MOD_CROSS_SCORE"])],
 ]
+# Who made the mods that aren't this project's own: {MOD_* symbol: tag beside its name}
+CREDIT_TAGS = {**dict.fromkeys(tb.HACK_CFG_MODS, "HACK.CFG"), "MOD_TRONBIN_BRANCH": "TRON.BIN"}
+CREDITS = ("Thanks to the makers of the HACK.CFG and TRON.BIN mods, found online\n"
+           "with no names. If one is yours, open an issue on GitHub to be credited.")
 SMOOTHING_ABOUT = {
     "Off (sharp pixels)": "Square pixels, the original look.",
     "Scale2x": "Rounds off jagged diagonal edges; keeps the colours flat.",
@@ -171,7 +175,7 @@ class Launcher(tk.Tk):
             return None                 # Not a picture Tk can read; it is only decoration.
 
     def build_mods(self, page):
-        """Every mod with its description, and the presets."""
+        """Every mod with its description and credit, and the presets."""
         about = {symbol: (label, description) for symbol, label, description, _ in tb.MODS}
         for n, groups in enumerate(MOD_COLUMNS):
             column = tk.Frame(page, bg=NAVY)
@@ -180,7 +184,12 @@ class Launcher(tk.Tk):
                 text(column, heading, ORANGE, font=self.fonts.heading).pack(anchor="w", pady=(4, 0))
                 for symbol in symbols:
                     label, description = about[symbol]
-                    self.checks.add(column, label, self.mod_vars[symbol]).pack(anchor="w")
+                    row = tk.Frame(column, bg=NAVY)
+                    row.pack(anchor="w")
+                    self.checks.add(row, label, self.mod_vars[symbol]).pack(side="left")
+                    if symbol in CREDIT_TAGS:
+                        text(row, CREDIT_TAGS[symbol], YELLOW, font=self.fonts.small).pack(
+                            side="left", padx=(8, 0))
                     text(column, description, MUTED, font=self.fonts.small).pack(
                         anchor="w", padx=(28, 0), pady=(0, 2))
         presets = tk.Frame(page, bg=NAVY)
@@ -188,6 +197,7 @@ class Launcher(tk.Tk):
         for words, mods in (("ORIGINAL GAME", []), ("HACK.CFG PRESET", tb.HACK_PRESET)):
             outlined_button(presets, words, lambda mods=mods: self.preset(mods),
                             self.fonts).master.pack(side="left", padx=(0, 10))
+        text(page, CREDITS, MUTED, font=self.fonts.small).place(x=2, y=322)
 
     def build_settings(self, page, options):
         """Display and controller on the left, files on the right."""

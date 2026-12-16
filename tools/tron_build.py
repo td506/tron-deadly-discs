@@ -64,6 +64,7 @@ MODS = [
 ]
 MOD_NAMES = [name for name, _, _, _ in MODS]
 HACK_PRESET = [name for name, _, _, in_hack_cfg in MODS if in_hack_cfg]
+HACK_CFG_MODS = HACK_PRESET + ["MOD_TOP_TIER", "MOD_CROSS_SCORE"]   # With its commented-out lines.
 
 # What these mods may change, for verify.
 TRON_SPEED_WORDS = {0x5107: 0x13, 0x5108: 0x13, 0x5453: 0x13, 0x545B: 0x19, 0x5461: 0x1F}
@@ -157,7 +158,7 @@ def verify(log=print):
         checks.append(("Hack.cfg preset == retail + Hack.cfg", HACK_PRESET,
                        apply_patches(retail, cfg_patches(False))))
         checks.append(("preset + commented lines == retail + all Hack.cfg lines",
-                       HACK_PRESET + ["MOD_TOP_TIER", "MOD_CROSS_SCORE"],
+                       HACK_CFG_MODS,
                        apply_patches(retail, cfg_patches(True))))
     checks.append(("Tron speed == retail + its 5 words", ["MOD_TRON_SPEED"],
                    apply_patches(retail, TRON_SPEED_WORDS)))
