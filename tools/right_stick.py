@@ -66,14 +66,19 @@ def focused_pid():
     return pid.value
 
 
-def read_stick():
-    """Right stick as (x, y) in -1..1, y up; None if no controller."""
+def read_pad():
+    """The first controller's XINPUT_GAMEPAD, or None."""
     state = XINPUT_STATE()
     for pad in range(4):
         if xinput.XInputGetState(pad, ctypes.byref(state)) == 0:
-            g = state.Gamepad
-            return g.sThumbRX / 32767.0, g.sThumbRY / 32767.0
+            return state.Gamepad
     return None
+
+
+def read_stick():
+    """Right stick as (x, y) in -1..1, y up; None if no controller."""
+    pad = read_pad()
+    return (pad.sThumbRX / 32767.0, pad.sThumbRY / 32767.0) if pad else None
 
 
 def controller_connected():

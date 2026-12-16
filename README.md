@@ -119,6 +119,9 @@ How it works, for anyone adapting it:
 | `tools/tron.kbd` | jzIntv controller bindings |
 | `tools/make_portable.py` | Makes a folder that plays on another Windows PC with nothing installed (holds game files: keep it private) |
 | `tools/portable_play.py` | What that folder starts |
+| `tools/make_handheld.py` | Makes a folder for a home share that installs the launcher itself on a handheld PC (holds game files: keep it private) |
+| `tools/handheld.py` | Starts that copy of the launcher, full screen, after fetching anything new from the share |
+| `tools/pad.py` | Controller buttons in the launcher: LB/RB page, D-pad or left stick move, A pick, Start play |
 | `docs/OPEN.md` | Assumptions not yet confirmed, and how to settle each |
 | `tron.bin`, `Tron Deadly Discs (Hack).cfg` | Optional third-party files `verify` also checks against, if present; not included |
 

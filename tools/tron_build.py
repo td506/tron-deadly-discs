@@ -116,7 +116,8 @@ def assemble(mods, stem="tron_mod", paths=None):
     as1600 = Path(paths["jzintv"]) / "as1600.exe"
     done = subprocess.run([str(as1600), "-o", str(out), "-l", str(lst),
                            "-i", str(SRC), "-i", str(BUILD), str(SRC / "tron.asm")],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True,
+                          creationflags=subprocess.CREATE_NO_WINDOW)
     log = done.stdout + done.stderr
     errors = re.search(r"ERRORS DETECTED\s+(\d+)", log)
     warnings = re.search(r"WARNINGS\s+(\d+)", log)
@@ -314,9 +315,11 @@ def run(paths=None, rom=None, options=None):
             chosen = paths.get(needed) or "nothing chosen"
             raise RuntimeError(f"{needed}: {problems[needed]} ({chosen})")
     env = {**os.environ, "JZINTV_HD_PACK": paths["hd_pack"]} if hd_art else None
+    # From the launcher there is no console to print to, so don't let jzIntv open one.
+    flags = subprocess.CREATE_NO_WINDOW if sys.stdout is None else 0
     jzintv = subprocess.Popen([str(Path(paths[key]) / "jzintv.exe"), *jzintv_args(options),
                                "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
-                               str(rom)], cwd=BUILD, env=env)
+                               str(rom)], cwd=BUILD, env=env, creationflags=flags)
     if options["right_stick"] == "1":
         start_right_stick(jzintv)
     return jzintv

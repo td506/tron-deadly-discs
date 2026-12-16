@@ -90,7 +90,7 @@ class DiscChecks:
 
     def add(self, parent, words, variable):
         background = parent["bg"]
-        return tk.Checkbutton(parent, text="  " + words, variable=variable, image=self.off,
+        check = tk.Checkbutton(parent, text="  " + words, variable=variable, image=self.off,
                               selectimage=self.on, compound="left", indicatoron=False,
                               font=self.fonts.label, fg=WHITE, bg=background,
                               selectcolor=background,
@@ -98,6 +98,9 @@ class DiscChecks:
                               offrelief="flat", overrelief="flat", bd=0, anchor="w", cursor="hand2",
                               highlightthickness=1, highlightbackground=background,
                               highlightcolor=YELLOW)
+        check.bind("<FocusIn>", lambda event: check.config(fg=YELLOW))
+        check.bind("<FocusOut>", lambda event: check.config(fg=WHITE))
+        return check
 
 
 def rounded(canvas, left, top, right, bottom, radius, color):
