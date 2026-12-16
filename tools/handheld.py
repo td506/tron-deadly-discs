@@ -22,7 +22,6 @@ LIST = "files.json"                     # {path in app/: SHA-256}
 SOURCE = HERE / "source.txt"            # Where the master folder is.
 NEW, OLD = HERE / "update_new", HERE / "update_old"
 ANSWER_TIME = 1.5                       # Seconds to wait for the computer with the master.
-FULL_SCREEN_HEIGHT = 720                # What the launcher needs, see tron_launcher.py.
 
 
 def reachable(source):
@@ -108,13 +107,19 @@ def first_settings(tb):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--install", type=Path, metavar="MASTER")
+    ap.add_argument("--updated", metavar="NOTE", help="just updated: start without looking again")
     args = ap.parse_args()
     if args.install:
         install(args.install)
         note = "Installed. From now on, start TRON from the desktop."
+    elif args.updated:
+        note = args.updated
     else:
         try:
             note = update(Path(SOURCE.read_text(encoding="utf-8")))
+            if note.startswith("Updated"):      # This file may be new too, so start afresh.
+                subprocess.Popen([sys.executable, __file__, "--updated", note], cwd=HERE)
+                return
         except Exception as error:      # The copy here still plays; say why it is not newer.
             note = f"Not updated: {error}"
 
@@ -122,10 +127,10 @@ def main():
     first_settings(tb)
     # Scaled displays, common on handhelds, must not shrink or blur the game's picture.
     os.environ["__COMPAT_LAYER"] = "HIGHDPIAWARE"
-    if ctypes.windll.user32.GetSystemMetrics(1) < FULL_SCREEN_HEIGHT:
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # Smaller, but all of it fits.
     import tron_launcher
-    tron_launcher.Launcher(full_screen=True, note=note).mainloop()
+    if tron_launcher.room()[3] < tron_launcher.LOW_HEIGHT:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # Smaller, but all of it fits.
+    tron_launcher.Launcher(handheld=True, note=note).mainloop()
 
 
 if __name__ == "__main__":

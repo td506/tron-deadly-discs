@@ -58,7 +58,7 @@ Double-click `launch_tron.bat`. The launcher window has:
 | Mods | Every mod with a description, and a tag on those that recreate someone else's work; **Original game** and **Hack.cfg preset** buttons |
 | Settings | Window 2x/3x/4x or fullscreen; pixel smoothing (off, Scale2x, Scale3x); right-stick throws on/off; emulator (stock or a test build); the files, each checked; **Verify** |
 
-**Play** (or Enter) builds the ROM with the ticked mods and starts jzIntv.
+**Play** builds the ROM with the ticked mods and starts jzIntv.
 **Verify the mods** checks that the source still rebuilds the known ROMs. Settings are
 saved in `tron_settings.ini`.
 
@@ -120,8 +120,8 @@ How it works, for anyone adapting it:
 | `tools/make_portable.py` | Makes a folder that plays on another Windows PC with nothing installed (holds game files: keep it private) |
 | `tools/portable_play.py` | What that folder starts |
 | `tools/make_handheld.py` | Makes a folder for a home share that installs the launcher itself on a handheld PC (holds game files: keep it private) |
-| `tools/handheld.py` | Starts that copy of the launcher, full screen, after fetching anything new from the share |
-| `tools/pad.py` | Controller buttons in the launcher: LB/RB page, D-pad or left stick move, A pick, Start play |
+| `tools/handheld.py` | Starts that copy of the launcher after fetching anything new from the share |
+| `tools/pad.py` | Controller buttons in the launcher: LB/RB page, D-pad or left stick move, A pick, Start play; arrow keys and Enter do the same |
 | `docs/OPEN.md` | Assumptions not yet confirmed, and how to settle each |
 | `tron.bin`, `Tron Deadly Discs (Hack).cfg` | Optional third-party files `verify` also checks against, if present; not included |
 

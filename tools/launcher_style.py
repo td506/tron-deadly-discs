@@ -54,16 +54,22 @@ def text(parent, words="", color=WHITE, **options):
 
 
 def outlined_button(parent, words, command, fonts, color=CYAN, size=None, **options):
-    """A button with a colored outline that fills in under the mouse; the outline is `.master`."""
+    """A button with a colored outline that fills in when selected or under the mouse.
+
+    The outline is `.master`."""
     edge = tk.Frame(parent, bg=color)
     button = tk.Button(edge, text=words, command=command, font=size or fonts.body, fg=color,
                        bg=DEEP, activebackground=color, activeforeground=DEEP, relief="flat", bd=0,
                        padx=12, pady=3, cursor="hand2", **options)
     button.pack(padx=2, pady=2, fill="both", expand=True)
-    button.bind("<Enter>", lambda event: button.config(bg=color, fg=DEEP))
-    button.bind("<Leave>", lambda event: button.config(bg=DEEP, fg=color))
-    button.bind("<FocusIn>", lambda event: edge.config(bg=YELLOW))
-    button.bind("<FocusOut>", lambda event: edge.config(bg=color))
+    reasons = set()
+
+    def light(reason, on):
+        (reasons.add if on else reasons.discard)(reason)
+        button.config(bg=color if reasons else DEEP, fg=DEEP if reasons else color)
+    for event, reason, on in (("<Enter>", "mouse", True), ("<Leave>", "mouse", False),
+                              ("<FocusIn>", "focus", True), ("<FocusOut>", "focus", False)):
+        button.bind(event, lambda event, reason=reason, on=on: light(reason, on))
     return button
 
 

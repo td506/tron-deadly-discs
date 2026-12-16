@@ -4,6 +4,8 @@ starts jzIntv.
 
 Pictures come from the player's own files: sprites from the ROM, screenshots from the test build,
 and box art from art/boxart.png if there is one.  The launcher works without any of them."""
+import ctypes
+import ctypes.wintypes
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -14,6 +16,7 @@ import pad
 import previews
 import right_stick
 import tron_build as tb
+import launcher_scene
 from launcher_scene import Scene
 from launcher_style import (DEEP, GREEN, MUTED, NAVY, ORANGE, PINK, RED, STRIPES, TEAL,
                             WHITE, YELLOW, outlined_button, text)
@@ -54,13 +57,26 @@ WIDTH, HEIGHT = 980, 760
 PANEL = 14, 50, WIDTH - 14, HEIGHT - 66         # The framed part between the red strips.
 PAGE_TOP = 264
 PREVIEW = 640, 400
-HIDDEN_TOP = 40         # On a low full screen the top red strip goes; 720 pixels are enough.
+HIDDEN_TOP = 40         # On a low screen most of the top red strip goes,
+CUT = launcher_scene.HEIGHT - launcher_scene.LOW_HEIGHT # and some of the picture.
+LOW_HEIGHT = HEIGHT - HIDDEN_TOP - CUT
 PREVIEW_TIME = 4000     # Milliseconds for each screenshot.
 
 
+def room():
+    """Where a window can go: left, top, width and height between the taskbar and a title bar."""
+    area = ctypes.wintypes.RECT()
+    metric = ctypes.windll.user32.GetSystemMetrics
+    ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)  # SPI_GETWORKAREA
+    title = metric(4) + metric(33) + metric(92)         # Caption, frame and its padding.
+    return area.left, area.top, area.right - area.left, area.bottom - area.top - title
+
+
 class Launcher(tk.Tk):
-    def __init__(self, full_screen=False, note="Ready."):
-        """full_screen is for handhelds; note is the first status line."""
+    def __init__(self, handheld=False, note="Ready.", full_screen=False):
+        """note is the first status line.
+
+        full_screen is what the first handheld.py calls handheld; it can start a newer launcher."""
         super().__init__()
         self.title("TRON Deadly Discs")
         self.resizable(False, False)
@@ -77,21 +93,21 @@ class Launcher(tk.Tk):
         self.controller = False
         self.game = None                # The jzIntv that Play started,
         self.starting = threading.Lock()        # one at a time.
-        self.full_screen = full_screen
+        self.handheld = handheld or full_screen
         self.status = tk.StringVar()
 
-        self.box = tk.Canvas(self, width=WIDTH, height=HEIGHT, bg=RED, highlightthickness=0)
-        if full_screen:
-            self.config(bg=RED)
-            self.attributes("-fullscreen", True)
-            spare = self.winfo_screenheight() - HEIGHT
-            self.box.place(x=(self.winfo_screenwidth() - WIDTH) // 2,
-                           y=spare // 2 if spare >= 0 else max(spare, -HIDDEN_TOP))
-        else:
-            self.box.pack()
+        left, top, width, height = room()
+        low = height < HEIGHT
+        self.cut = CUT if low else 0    # Everything under the moving picture is this much higher.
+        self.box = tk.Canvas(self, width=WIDTH, height=HEIGHT - self.cut, bg=RED,
+                             highlightthickness=0)
+        self.box.place(x=0, y=-HIDDEN_TOP if low else 0)
+        size = LOW_HEIGHT if low else HEIGHT
+        self.geometry(f"{WIDTH}x{size}+{left + max(width - WIDTH, 0) // 2}"
+                      f"+{top + max(height - size, 0) // 2}")
         self.draw_box()
         self.scene = Scene(self.box, self.fonts, self.mod_vars["MOD_COLORS"].get,
-                           self.mod_vars["MOD_RECOG_OPEN_GAP"].get)
+                           self.mod_vars["MOD_RECOG_OPEN_GAP"].get, low)
         self.box.create_window(22, 58, window=self.scene, anchor="nw")
         self.pages, self.tabs = {}, {}
         for name, build in (("PLAY", self.build_play), ("MODS", self.build_mods),
@@ -108,13 +124,14 @@ class Launcher(tk.Tk):
         self.pad = pad.PadControls(self, {
             "start": self.play.invoke, "back": lambda: self.turn_page(0),
             "previous": lambda: self.turn_page(-1), "next": lambda: self.turn_page(1),
-        }, skip=list(self.tabs.values()))
+        })
 
     # --- The box ---
 
     def draw_box(self):
         """The red box with striped lines round its picture."""
         left, top, right, bottom = PANEL
+        bottom -= self.cut
         for n, color in enumerate((*STRIPES, NAVY)):
             style.rounded(self.box, left + 2 * n, top + 2 * n, right - 2 * n, bottom - 2 * n,
                           18 - 2 * n, color)
@@ -127,57 +144,63 @@ class Launcher(tk.Tk):
         tab = tk.Button(self.box, text=name, font=self.fonts.label, relief="flat", bd=0, padx=20,
                         pady=2, bg=NAVY, fg=MUTED, activebackground=NAVY, activeforeground=YELLOW,
                         cursor="hand2", command=lambda: self.show_page(name))
-        self.box.create_window(30 + 130 * len(self.tabs), 230, window=tab, anchor="nw", width=120,
-                               height=26)
+        tab.bind("<FocusIn>", lambda event: tab.config(bg=TEAL))
+        tab.bind("<FocusOut>", lambda event: tab.config(bg=NAVY))
+        self.box.create_window(30 + 130 * len(self.tabs), 230 - self.cut, window=tab,
+                               anchor="nw", width=120, height=26)
         self.tabs[name] = tab
 
     def show_page(self, name):
         self.page = name
         self.box.delete("page")
-        self.box.create_window(30, PAGE_TOP, window=self.pages[name], anchor="nw", tags="page",
-                               width=WIDTH - 60, height=HEIGHT - 76 - PAGE_TOP)
+        self.box.create_window(30, PAGE_TOP - self.cut, window=self.pages[name], anchor="nw",
+                               tags="page", width=WIDTH - 60, height=HEIGHT - 76 - PAGE_TOP)
         for other, tab in self.tabs.items():
             tab.config(fg=YELLOW if other == name else MUTED)
         x = 30 + 130 * list(self.tabs).index(name)
         for n, color in enumerate(STRIPES):
-            self.box.create_line(x, 257 + 2 * n, x + 120, 257 + 2 * n, fill=color, width=2,
+            y = 257 + 2 * n - self.cut
+            self.box.create_line(x, y, x + 120, y, fill=color, width=2,
                                  tags="page")
 
     def turn_page(self, step):
-        """With the controller: the page beside this one, or the first one for 0."""
+        """With the controller: the page beside this one, or the first one for 0.
+
+        It stays on the tabs if it was there, and otherwise goes to the page's first control."""
+        on_tabs = self.focus_lastfor() in self.tabs.values()
         names = list(self.pages)
         name = names[(names.index(self.page) + step) % len(names) if step else 0]
         self.show_page(name)
         self.update_idletasks()
-        if name == "PLAY":
+        if on_tabs:
+            self.tabs[name].focus_set()
+        elif name == "PLAY":
             self.play.focus_set()
         else:
-            inside = [widget for widget in self.pad.controls()
-                      if str(widget).startswith(str(self.pages[name]) + ".")]
-            inside[0].focus_set()
+            self.pad.on_page()[0].focus_set()
 
     def build_buttons(self, note):
-        """Play (also on Enter), the status, and what is switched on, along the red strip."""
-        self.box.create_text(24, HEIGHT - 45, text="", font=self.fonts.label, fill=WHITE,
+        """Play, the status, and what is switched on, along the red strip."""
+        bottom = HEIGHT - self.cut
+        self.box.create_text(24, bottom - 45, text="", font=self.fonts.label, fill=WHITE,
                              anchor="w", width=WIDTH - 250, tags="status")
-        self.box.create_text(24, HEIGHT - 20, text="", font=self.fonts.small, fill=WHITE,
+        self.box.create_text(24, bottom - 20, text="", font=self.fonts.small, fill=WHITE,
                              anchor="w", tags="summary")
         for chosen in (*self.mod_vars.values(), self.hd_art):
             chosen.trace_add("write", lambda *_: self.update_summary())
         self.status.trace_add("write", lambda *_: self.box.itemconfig(
             "status", text=self.status.get()))
         self.status.set(note)
-        self.play = play = outlined_button(self.box, "PLAY", lambda: self.work(self.do_play), self.fonts,
-                               color=WHITE, size=self.fonts.play)
-        self.box.create_window(WIDTH - 24, HEIGHT - 33, window=play.master, anchor="e", width=170,
+        self.play = play = outlined_button(
+            self.box, "PLAY", lambda: self.work(self.do_play), self.fonts, color=WHITE,
+            size=self.fonts.play)
+        self.box.create_window(WIDTH - 24, bottom - 33, window=play.master, anchor="e", width=170,
                                height=50)
-        if self.full_screen:            # No title bar to close it with.
-            leave = outlined_button(self.box, "EXIT", self.destroy, self.fonts,
-                                    size=self.fonts.label)
-            self.box.create_window(WIDTH - 30, 228, window=leave.master, anchor="ne", width=90,
-                                   height=30)
+        self.leave = outlined_button(self.box, "EXIT", self.destroy, self.fonts,
+                                     size=self.fonts.label)
+        self.box.create_window(WIDTH - 30, 228 - self.cut, window=self.leave.master, anchor="ne",
+                               width=90, height=30)
         play.focus_set()
-        self.bind("<Return>", lambda event: play.invoke())
 
     # --- Pages ---
 
@@ -259,7 +282,7 @@ class Launcher(tk.Tk):
         self.right_stick = tk.BooleanVar(value=options["right_stick"] == "1")
         self.checks.add(left, "Right stick throws the disc", self.right_stick).grid(
             row=7, column=0, columnspan=2, sticky="w")
-        controls = CONTROLLER_HELP + ("\nThe View button quits the game." if self.full_screen else "")
+        controls = CONTROLLER_HELP + ("\nThe View button quits the game." if self.handheld else "")
         text(left, controls, MUTED, font=self.fonts.small).grid(
             row=8, column=0, columnspan=2, sticky="w", padx=(28, 0))
         self.build_files(page)
@@ -361,7 +384,7 @@ class Launcher(tk.Tk):
         self.box.itemconfig("summary", text="    ".join((
             count_mods(self.selected()) + " on",
             "NEON picture" if self.hd_art.get() else "1981 picture",
-            "LB RB: page    A: pick    Start: play" if self.controller else
+            "D-pad: move    A: pick    LB RB: page    Start: play" if self.controller else
             "No controller (the keyboard works)")))
 
     def options(self):

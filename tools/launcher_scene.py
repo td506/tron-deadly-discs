@@ -12,6 +12,7 @@ from launcher_style import CYAN, DEEP, HOT_PINK, INDIGO, NAVY, PINK, RED, TEAL, 
 WIDTH, HEIGHT = 936, 168
 HORIZON = 62
 GROUND = 152            # Where feet touch.
+LOW_TOP, LOW_HEIGHT = 80, 80            # On a low screen only this band: the floor and the chase.
 TICK = 70               # Milliseconds between pictures.
 
 PICTURES = 0x518D       # MobGraphics in the ROM: 8 words for each picture.
@@ -54,9 +55,15 @@ class Sprites:
 class Scene(tk.Canvas):
     """Tron chases a warrior past the Recognizer, throws, and catches his disc again."""
 
-    def __init__(self, parent, fonts, recolored, open_gap):
-        """recolored and open_gap tell whether those mods are on, so that the picture matches."""
-        super().__init__(parent, width=WIDTH, height=HEIGHT, bg=NAVY, highlightthickness=0)
+    def __init__(self, parent, fonts, recolored, open_gap, low=False):
+        """low shows less of it.  recolored and open_gap tell whether those mods are
+        on, so that the picture matches."""
+        super().__init__(parent, width=WIDTH, height=LOW_HEIGHT if low else HEIGHT, bg=NAVY,
+                         highlightthickness=0)
+        if low:
+            self.config(scrollregion=(0, LOW_TOP, WIDTH, LOW_TOP + LOW_HEIGHT))
+            self.yview_moveto(0)
+        self.low = low
         self.recolored, self.open_gap = recolored, open_gap
         self.sprites = None
         self.time = 0
@@ -126,7 +133,8 @@ class Scene(tk.Canvas):
             self.time += 1
             self.move()
             self.delete("sprite")
-            self.draw_recognizer()
+            if not self.low:
+                self.draw_recognizer()
             self.draw_chase()
         self.after(TICK, self.animate)
 
