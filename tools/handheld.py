@@ -118,6 +118,7 @@ def main():
         try:
             note = update(Path(SOURCE.read_text(encoding="utf-8")))
             if note.startswith("Updated"):      # This file may be new too, so start afresh.
+                ctypes.windll.user32.AllowSetForegroundWindow(-1)       # So its window is active.
                 subprocess.Popen([sys.executable, __file__, "--updated", note], cwd=HERE)
                 return
         except Exception as error:      # The copy here still plays; say why it is not newer.

@@ -250,14 +250,16 @@ def desktop_size():
         user32.ReleaseDC(None, dc)
 
 
-def jzintv_args(options=None):
-    """jzIntv flags for the chosen display and smoothing, plus the controller setup."""
+def jzintv_args(options=None, frameless=False):
+    """jzIntv flags for the chosen display and smoothing, plus the controller setup.
+
+    frameless: for full screen, a window that game_window.fill_screen() will make fill it."""
     options = options or load_options()
     size = DISPLAYS[options["display"]]
     if size:
         display = [f"-z{size}", "-f0"]
     else:
-        display = ["-z%dx%d" % desktop_size(), "-f1"]
+        display = ["-z%dx%d" % desktop_size(), "-f0" if frameless else "-f1"]
     return [*display, f"--prescale={SMOOTHING[options['smoothing']]}", *CONTROLLER_ARGS]
 
 
@@ -301,7 +303,7 @@ def start_right_stick(jzintv):
                              str(jzintv.pid)], creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def run(paths=None, rom=None, options=None):
+def run(paths=None, rom=None, options=None, frameless=False):
     """Start the game, and the right-stick helper if it is on; returns jzIntv's process."""
     paths = paths or load_settings()[0]
     options = options or load_options()
@@ -317,7 +319,7 @@ def run(paths=None, rom=None, options=None):
     env = {**os.environ, "JZINTV_HD_PACK": paths["hd_pack"]} if hd_art else None
     # From the launcher there is no console to print to, so don't let jzIntv open one.
     flags = subprocess.CREATE_NO_WINDOW if sys.stdout is None else 0
-    jzintv = subprocess.Popen([str(Path(paths[key]) / "jzintv.exe"), *jzintv_args(options),
+    jzintv = subprocess.Popen([str(Path(paths[key]) / "jzintv.exe"), *jzintv_args(options, frameless),
                                "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
                                str(rom)], cwd=BUILD, env=env, creationflags=flags)
     if options["right_stick"] == "1":

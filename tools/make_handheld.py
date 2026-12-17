@@ -30,7 +30,8 @@ TK_MSI = PYTHON_ZIP.with_name("python-3.11.9-amd64-tcltk.msi")  # python.org/ftp
 TK_SHA256 = "c8845743fb77abec0f01faa823bf3300e2113ef344758fc36360fee3dd71a8a8"
 MARK = "made by make_handheld.txt"
 SCRIPTS = ("tron_launcher.py", "launcher_style.py", "launcher_scene.py", "tron_build.py",
-           "right_stick.py", "previews.py", "disasm.py", "pad.py", "handheld.py")
+           "right_stick.py", "previews.py", "disasm.py", "pad.py", "game_window.py",
+           "handheld.py")
 SOURCES = ("tron.asm", "mods.asm", "labels.txt", "coverage.txt")
 
 INSTALL = """@echo off

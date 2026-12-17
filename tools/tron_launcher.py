@@ -11,6 +11,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
+import game_window
 import launcher_style as style
 import pad
 import previews
@@ -60,6 +61,7 @@ PREVIEW = 640, 400
 HIDDEN_TOP = 40         # On a low screen most of the top red strip goes,
 CUT = launcher_scene.HEIGHT - launcher_scene.LOW_HEIGHT # and some of the picture.
 LOW_HEIGHT = HEIGHT - HIDDEN_TOP - CUT
+GAME_CHECK = 50         # Milliseconds between looks at the running game.
 PREVIEW_TIME = 4000     # Milliseconds for each screenshot.
 
 
@@ -121,6 +123,7 @@ class Launcher(tk.Tk):
         self.refresh_files()
         self.poll_controller()
         self.next_screenshot()
+        self.after(100, self.focus_force)       # Or the controller does nothing until a tap.
         self.pad = pad.PadControls(self, {
             "start": self.play.invoke, "back": lambda: self.turn_page(0),
             "previous": lambda: self.turn_page(-1), "next": lambda: self.turn_page(1),
@@ -460,8 +463,29 @@ class Launcher(tk.Tk):
             tb.assemble(mods, paths=self.paths)
             tb.save_settings(self.paths, mods)
             tb.save_options(options)
-            self.game = tb.run(self.paths, options=options)
+            self.game = tb.run(self.paths, options=options, frameless=True)
+            full = tb.DISPLAYS[options["display"]] is None
+            self.after(0, self.watch_game, self.game, full)
         return f"Running with {count_mods(mods)}."
+
+    def watch_game(self, game, full, window=None, button=None):
+        """Full screen gets a close button.  Afterwards the launcher is the active window again."""
+        if game.poll() is not None:
+            if button:
+                button.destroy()
+            self.status.set("Ready.")
+            self.deiconify()
+            self.lift()
+            self.focus_force()
+            return
+        if full and window is None:
+            window = game_window.find(game.pid)
+            if window:
+                game_window.fill_screen(window, tb.desktop_size())
+                button = game_window.CloseButton(self, self.fonts, "or VIEW" if self.handheld else "",
+                                                 lambda: game_window.close(window))
+                button.appear()
+        self.after(GAME_CHECK, self.watch_game, game, full, window, button)
 
     def do_verify(self):
         if not self.ready:

@@ -121,6 +121,7 @@ How it works, for anyone adapting it:
 | `tools/portable_play.py` | What that folder starts |
 | `tools/make_handheld.py` | Makes a folder for a home share that installs the launcher itself on a handheld PC (holds game files: keep it private) |
 | `tools/handheld.py` | Starts that copy of the launcher after fetching anything new from the share |
+| `tools/game_window.py` | The full-screen game's window and its close button |
 | `tools/pad.py` | Controller buttons in the launcher: LB/RB page, D-pad or left stick move, A pick, Start play; arrow keys and Enter do the same |
 | `docs/OPEN.md` | Assumptions not yet confirmed, and how to settle each |
 | `tron.bin`, `Tron Deadly Discs (Hack).cfg` | Optional third-party files `verify` also checks against, if present; not included |

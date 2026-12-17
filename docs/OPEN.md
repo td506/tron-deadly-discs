@@ -1,16 +1,5 @@
 # Open questions
 
-## MOD_RECOG_OPEN_GAP in play
-
-Run on 2026-12-15 with a disc launched from memory at a white eye, with Tron protected in a throwaway ROM. On retail, 192
-straight throws from the left or right at six heights, over the whole flap and eye cycle, never killed it: the two moving
-pixels of the shield picture broke the disc first. With them gone every throw from those sides at the gap's height
-(within half a pixel) did. Angled and vertical throws sometimes killed it, equally with and without the flaps.
-
-- **Claim:** this makes the Recognizer reasonable to kill in real play.
-- **Evidence:** launched discs only, with the Recognizer held still. Not played.
-- **Cheapest way to settle:** leave a door open until the eye turns white, then throw from the side.
-
 ## MOD_WALL_SLIDE in play
 
 Run on 2026-12-15 with scripted input and hits disabled: retail ignores up and down at the left wall and stops Tron going
