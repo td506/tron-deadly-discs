@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tron_build as tb  # noqa: E402
-from make_portable import PYTHON_SHA256, PYTHON_ZIP, portable_controls  # noqa: E402
+from make_portable import PYTHON_SHA256, PYTHON_ZIP  # noqa: E402
 
 TOOLS = Path(__file__).resolve().parent
 TK_MSI = PYTHON_ZIP.with_name("python-3.11.9-amd64-tcltk.msi")  # python.org/ftp/python/3.11.9/amd64
@@ -31,7 +31,7 @@ TK_SHA256 = "c8845743fb77abec0f01faa823bf3300e2113ef344758fc36360fee3dd71a8a8"
 MARK = "made by make_handheld.txt"
 SCRIPTS = ("tron_launcher.py", "launcher_style.py", "launcher_scene.py", "tron_build.py",
            "right_stick.py", "previews.py", "disasm.py", "pad.py", "game_window.py",
-           "handheld.py")
+           "tron.kbd", "handheld.py")
 SOURCES = ("tron.asm", "mods.asm", "labels.txt", "coverage.txt")
 
 INSTALL = """@echo off
@@ -133,7 +133,6 @@ def make(folder, pack):
     (folder / MARK).write_text("make_handheld.py replaces this folder when run again.\n")
     for name in SCRIPTS:
         shutil.copy(TOOLS / name, app / "tools")
-    (app / "tools" / "tron.kbd").write_text(portable_controls())
     for name in SOURCES:
         shutil.copy(tb.SRC / name, app / "src")
     for name in ("exec.bin", "grom.bin"):

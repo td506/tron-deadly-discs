@@ -42,6 +42,7 @@ The launcher knows the files by their contents and says which are still missing.
 | Left stick | Arrow keys | Move |
 | Right stick or D-pad | Number keys 1-9, except 5 | Throw the disc, in 8 directions |
 | A | 5 | Block |
+| View | | Quit the game |
 
 In the launcher: LB and RB change the page, the D-pad or left stick moves, A picks and Start plays.
 

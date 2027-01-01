@@ -126,12 +126,9 @@ def main():
 
     import tron_build as tb
     first_settings(tb)
-    # Scaled displays, common on handhelds, must not shrink or blur the game's picture.
-    os.environ["__COMPAT_LAYER"] = "HIGHDPIAWARE"
     import tron_launcher
-    if tron_launcher.room()[3] < tron_launcher.LOW_HEIGHT:
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # Smaller, but all of it fits.
-    tron_launcher.Launcher(handheld=True, note=note).mainloop()
+    tron_launcher.fit_screen()
+    tron_launcher.Launcher(note=note).mainloop()
 
 
 if __name__ == "__main__":

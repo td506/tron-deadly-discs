@@ -52,6 +52,7 @@ BOX_ART = tb.ROOT / "art" / "boxart.png"
 NOT_READY = "Some files are missing: see the Settings page."
 CONTROLLER_HELP = (
     "Left stick moves, right stick or D-pad throws, A blocks.\n"
+    "The View button quits the game.\n"
     "Keyboard: arrow keys move, number keys 1-9 throw.\n"
     "Quit Steam first, or turn off Steam Input.")
 
@@ -75,11 +76,21 @@ def room():
     return area.left, area.top, area.right - area.left, area.bottom - area.top - title
 
 
+def fit_screen():
+    """Before the window is made: allow for small screens and for Windows' display scaling."""
+    os.environ["__COMPAT_LAYER"] = "HIGHDPIAWARE"       # So scaling can't shrink or blur the game.
+    height = room()[3]
+    if height < HEIGHT:
+        tb.DEFAULT_OPTIONS["display"] = "Fullscreen"    # Until the player chooses.
+    if height < LOW_HEIGHT:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # Smaller, but all of it fits.
+
+
 class Launcher(tk.Tk):
     def __init__(self, handheld=False, note="Ready.", full_screen=False):
         """note is the first status line.
 
-        full_screen is what the first handheld.py calls handheld; it can start a newer launcher."""
+        The other two do nothing: an older handheld.py passes them when it starts this launcher."""
         super().__init__()
         self.title("TRON Deadly Discs")
         self.resizable(False, False)
@@ -96,7 +107,6 @@ class Launcher(tk.Tk):
         self.controller = False
         self.game = None                # The jzIntv that Play started,
         self.starting = threading.Lock()        # one at a time.
-        self.handheld = handheld or full_screen
         self.status = tk.StringVar()
 
         left, top, width, height = room()
@@ -295,8 +305,7 @@ class Launcher(tk.Tk):
         self.right_stick = tk.BooleanVar(value=options["right_stick"] == "1")
         self.checks.add(left, "Right stick throws the disc", self.right_stick).grid(
             row=7, column=0, columnspan=2, sticky="w")
-        controls = CONTROLLER_HELP + ("\nThe View button quits the game." if self.handheld else "")
-        text(left, controls, MUTED, font=self.fonts.small).grid(
+        text(left, CONTROLLER_HELP, MUTED, font=self.fonts.small).grid(
             row=8, column=0, columnspan=2, sticky="w", padx=(28, 0))
         self.build_files(page)
 
@@ -515,7 +524,7 @@ class Launcher(tk.Tk):
             window = game_window.find(game.pid)
             if window:
                 game_window.fill_screen(window, tb.desktop_size())
-                button = game_window.CloseButton(self, self.fonts, "or VIEW" if self.handheld else "",
+                button = game_window.CloseButton(self, self.fonts, "or VIEW",
                                                  lambda: game_window.close(window))
                 button.appear()
         self.after(GAME_CHECK, self.watch_game, game, full, window, button)
@@ -541,6 +550,7 @@ def shorten(path, limit=58):
 
 if __name__ == "__main__":
     try:
+        fit_screen()
         Launcher().mainloop()
     except Exception as error:          # There is no console to show it in.
         ctypes.windll.user32.MessageBoxW(None, f"{type(error).__name__}: {error}",

@@ -39,16 +39,6 @@ This folder holds the game and the Intellivision BIOS: do not share it publicly.
 """
 
 
-def portable_controls():
-    """tron.kbd with the View button set to quit, for a device without a keyboard."""
-    text = (TOOLS / "tron.kbd").read_text()
-    old = "JS0_BTN_06 NA\n"
-    if text.count(old) != 1:
-        raise RuntimeError("tron.kbd has no 'JS0_BTN_06 NA' line to change")
-    return text.replace(old, "JS0_BTN_06 QUIT\n").replace("A = block, the rest",
-                                                          "A = block, View = quit, the rest")
-
-
 def make(folder, pack, python_zip):
     paths, mods = tb.load_settings()
     emulator = "jzintv_test" if pack else "jzintv"
@@ -77,8 +67,7 @@ def make(folder, pack, python_zip):
         shutil.copy(Path(paths["bios"]) / name, game)
     (game / "tron.bin").write_bytes(rom)
     shutil.copy(tb.BUILD / "portable.cfg", game / "tron.cfg")   # Where the ROM goes in memory.
-    (game / "tron.kbd").write_text(portable_controls())
-    for name in ("portable_play.py", "right_stick.py"):
+    for name in ("portable_play.py", "right_stick.py", "tron.kbd"):
         shutil.copy(TOOLS / name, game)
     if pack:
         shutil.copy(pack, game / "pack.jzhd")

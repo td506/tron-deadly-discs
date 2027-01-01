@@ -93,14 +93,14 @@ JS0C_SSE  NA
 JS0C_SE   NA
 JS0C_ESE  NA
 
-; Buttons: A = block, the rest -> nothing
+; Buttons: A = block, View = quit, the rest -> nothing
 JS0_BTN_00 PD0R_KP5
 JS0_BTN_01 NA
 JS0_BTN_02 NA
 JS0_BTN_03 NA
 JS0_BTN_04 NA
 JS0_BTN_05 NA
-JS0_BTN_06 NA
+JS0_BTN_06 QUIT
 JS0_BTN_07 NA
 JS0_BTN_08 NA
 JS0_BTN_09 NA

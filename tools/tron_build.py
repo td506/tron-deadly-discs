@@ -223,7 +223,7 @@ SMOOTHING = {"Off (sharp pixels)": 0, "Scale2x": 1, "Scale3x": 2}
 # The assembler and disassembler always come from the stock folder.
 EMULATORS = {"Stock jzIntv": "jzintv", "Test build": "jzintv_test"}
 
-DEFAULT_OPTIONS = {"display": "Window 2x (640 x 400)", "smoothing": "Off (sharp pixels)",
+DEFAULT_OPTIONS = {"display": "Window 3x (960 x 600)", "smoothing": "Off (sharp pixels)",
                    "right_stick": "1", "emulator": "Stock jzIntv", "hd_art": "0"}
 
 

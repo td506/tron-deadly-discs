@@ -49,7 +49,8 @@ README = f"""TRON Deadly Discs, modernized (unofficial)
 
 If Windows says it protected your PC, choose More info, then Run anyway.
 
-Xbox controller: left stick moves, right stick or D-pad throws, A blocks.
+Xbox controller: left stick moves, right stick or D-pad throws, A blocks,
+View quits.
 Keyboard: arrow keys move, number keys throw, 5 blocks.
 Quit Steam first, or turn off Steam Input for Xbox controllers.
 
@@ -60,7 +61,6 @@ SETTINGS = """[mods]
 MODS
 
 [options]
-display = Window 3x (960 x 600)
 smoothing = Off (sharp pixels)
 right_stick = 1
 emulator = Stock jzIntv
