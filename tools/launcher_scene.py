@@ -15,15 +15,22 @@ GROUND = 152            # Where feet touch.
 LOW_TOP, LOW_HEIGHT = 80, 80            # On a low screen only this band: the floor and the chase.
 TICK = 70               # Milliseconds between pictures.
 
-PICTURES = 0x518D       # MobGraphics in the ROM: 8 words for each picture.
-RUN = range(0x00, 0x10, 2)              # Running, 8 steps of two pictures each.
-BREAK_UP = (0x1E, 0x20, 0x22)
+# Where the sprites are in the ROM.  MobGraphics has 8 words for each picture, one for each row, and
+# the other names are the numbers of pictures there.
+ROM_START = 0x5000
+MOB_GRAPHICS = 0x518D
+ROWS = 8
+RUN = range(0x00, 0x10, 2)              # Running: 8 steps of two pictures each.
+BREAK_UP = (0x1E, 0x20, 0x22)           # Derezzing: 3 steps of two pictures each.
 DISC = 0x29
 RECOG_HALF, RECOG_DOME, RECOG_EYE = 0x30, 0x32, 0x34
 
 TRON_COLORS = "#ff5a2a", YELLOW         # Tron and his disc,
 RECOLORED = CYAN, "#4a7bff"             # and with the recolor mod.
 ENEMIES = "#5f8bff", "#c58cff", "#4fd39a"
+
+# The red corner on the left: its right edge runs from CORNER_TOP at the horizon to CORNER_BOTTOM.
+CORNER_TOP, CORNER_BOTTOM = 210, 60
 
 
 class Sprites:
@@ -35,18 +42,23 @@ class Sprites:
 
     def rows(self, picture, count):
         """Bitmap rows of `count` pictures, one under the other."""
-        start = (PICTURES - 0x5000 + 8 * picture) * 2
-        return self.rom[start + 1:start + 16 * count:2]     # The low byte of each word.
+        start = 2 * (MOB_GRAPHICS - ROM_START + ROWS * picture)     # Two bytes to a word.
+        return self.rom[start + 1:start + 2 * ROWS * count:2]       # The low byte of each.
 
     def get(self, picture, count, color, across, down, mirror=False, without=()):
-        """An image with each bitmap pixel drawn across x down; `without` lists rows to skip."""
+        """`count` pictures, one under the other, as an image.
+
+        across and down are the size of a bitmap pixel, and `without` lists rows to leave out."""
         key = picture, count, color, across, down, mirror, without
         if key not in self.images:
             rows = self.rows(picture, count)
             image = tk.PhotoImage(width=8 * across, height=len(rows) * down)
             for y, row in enumerate(rows):
+                if y in without:
+                    continue
                 for x in range(8):
-                    if y not in without and row >> (x if mirror else 7 - x) & 1:
+                    bit = x if mirror else 7 - x        # The highest bit is the leftmost pixel.
+                    if row >> bit & 1:
                         image.put(color, (x * across, y * down, (x + 1) * across, (y + 1) * down))
             self.images[key] = image
         return self.images[key]
@@ -56,8 +68,8 @@ class Scene(tk.Canvas):
     """Tron chases a warrior past the Recognizer, throws, and catches his disc again."""
 
     def __init__(self, parent, fonts, recolored, open_gap, low=False):
-        """low shows less of it.  recolored and open_gap tell whether those mods are
-        on, so that the picture matches."""
+        """recolored and open_gap are functions that tell whether those mods are on, so that the
+        picture matches.  low shows only the part that fits a low screen."""
         super().__init__(parent, width=WIDTH, height=LOW_HEIGHT if low else HEIGHT, bg=NAVY,
                          highlightthickness=0)
         if low:
@@ -82,20 +94,25 @@ class Scene(tk.Canvas):
     # --- What stays still ---
 
     def draw_background(self):
+        """A faint disc, and the floor: a grid that runs to the horizon, with a red corner."""
         for radius in (150, 141, 118, 112, 88, 70, 64):     # A big disc, cut off by the edge.
             self.create_oval(700 - radius * 1.5, 40 - radius, 700 + radius * 1.5, 40 + radius,
                              outline=INDIGO, width=2)
         self.create_rectangle(0, HORIZON, WIDTH, HEIGHT, fill=DEEP, outline="")
-        self.create_polygon(0, HORIZON, 210, HORIZON, 60, HEIGHT, 0, HEIGHT, fill="#5a1030")
+        self.create_polygon(0, HORIZON, CORNER_TOP, HORIZON, CORNER_BOTTOM, HEIGHT, 0, HEIGHT,
+                            fill="#5a1030")
         middle = WIDTH * 0.45
-        for n in range(-14, 22):
-            top = middle + n * 34
-            bottom = middle + n * 110
-            self.create_line(top, HORIZON, bottom, HEIGHT, fill=YELLOW if top < 210 else TEAL)
-        for n in range(8):
-            y = HORIZON + (HEIGHT - HORIZON) * (n / 7) ** 1.7
-            self.create_line(0, y, 210 - 150 * (y - HORIZON) / (HEIGHT - HORIZON), y, fill=YELLOW)
-            self.create_line(210 - 150 * (y - HORIZON) / (HEIGHT - HORIZON), y, WIDTH, y, fill=TEAL)
+        for column in range(-14, 22):       # Lines that meet in the distance.
+            top = middle + column * 34
+            bottom = middle + column * 110
+            color = YELLOW if top < CORNER_TOP else TEAL
+            self.create_line(top, HORIZON, bottom, HEIGHT, fill=color)
+        for row in range(8):                # Lines across, closer together toward the horizon.
+            y = HORIZON + (HEIGHT - HORIZON) * (row / 7) ** 1.7
+            share = (y - HORIZON) / (HEIGHT - HORIZON)
+            edge = CORNER_TOP - (CORNER_TOP - CORNER_BOTTOM) * share
+            self.create_line(0, y, edge, y, fill=YELLOW)
+            self.create_line(edge, y, WIDTH, y, fill=TEAL)
         self.create_line(0, HORIZON, WIDTH, HORIZON, fill=CYAN, width=2)
 
     def draw_title(self, fonts):
@@ -107,9 +124,10 @@ class Scene(tk.Canvas):
             "N": [[(0, 34), (0, 0), (38, 34), (38, 0)]],
         }
         for width, color in ((15, HOT_PINK), (10, NAVY), (4, WHITE)):
-            for n, letter in enumerate("TRON"):
+            for index, letter in enumerate("TRON"):
+                left = 24 + 60 * index
                 for stroke in letters[letter]:
-                    points = [(24 + n * 60 + x, 16 + y) for x, y in stroke]
+                    points = [(left + x, 16 + y) for x, y in stroke]
                     self.create_line(points, fill=color, width=width, capstyle="projecting",
                                      joinstyle="miter")
         self.create_text(272, 34, text="DEADLY DISCS", font=fonts.title, fill=CYAN, anchor="w")
@@ -117,10 +135,11 @@ class Scene(tk.Canvas):
     # --- What moves ---
 
     def start_chase(self):
+        """Put Tron and a warrior at the left, with the disc in Tron's hand."""
         self.tron_x = -60
         self.enemy_x = 130
         self.enemy_color = random.choice(ENEMIES)
-        self.hit_at = None              # When the disc reached the warrior.
+        self.hit_at = None              # The step at which the disc reached the warrior.
         self.disc_x = None              # None while Tron holds it.
         self.throw_x = random.randint(160, 420)
         self.thrown = False
@@ -139,15 +158,16 @@ class Scene(tk.Canvas):
         self.after(TICK, self.animate)
 
     def move(self):
+        """Both run on; the disc flies to the warrior and comes back."""
         self.tron_x += 6
         self.enemy_x += 6
         if not self.thrown and self.tron_x >= self.throw_x:
             self.thrown, self.disc_x = True, self.tron_x + 40
-        elif self.disc_x is not None and self.hit_at is None:
+        elif self.disc_x is not None and self.hit_at is None:       # On its way there,
             self.disc_x += 18
             if self.disc_x >= self.enemy_x:
                 self.hit_at = self.time
-        elif self.disc_x is not None:
+        elif self.disc_x is not None:                               # and on its way back.
             self.disc_x -= 12
             if self.disc_x <= self.tron_x + 30:
                 self.disc_x = None
@@ -158,6 +178,7 @@ class Scene(tk.Canvas):
         self.create_image(x, y, image=image, anchor=anchor, tags="sprite")
 
     def draw_chase(self):
+        """Tron, the warrior (running, then breaking up where he was hit) and the disc."""
         tron, disc = RECOLORED if self.recolored() else TRON_COLORS
         step = RUN[self.time % len(RUN)]
         self.place(self.tron_x, GROUND, self.sprites.get(step, 2, tron, 6, 3), "sw")
@@ -166,23 +187,26 @@ class Scene(tk.Canvas):
             image = self.sprites.get(step, 2, self.enemy_color, 6, 3)
             self.place(self.enemy_x, GROUND, image, "sw")
         else:
-            stage = (self.time - self.hit_at) // 3
+            since_hit = self.time - self.hit_at
+            stage = since_hit // 3
             if stage < len(BREAK_UP):
                 image = self.sprites.get(BREAK_UP[stage], 2, self.enemy_color, 6, 3)
-                self.place(self.enemy_x - 6 * (self.time - self.hit_at), GROUND, image, "sw")
-        x = self.tron_x + 22 if self.disc_x is None else self.disc_x
-        self.place(x, GROUND - 34, self.sprites.get(DISC, 1, disc, 6, 6))
+                self.place(self.enemy_x - 6 * since_hit, GROUND, image, "sw")
+        disc_x = self.tron_x + 22 if self.disc_x is None else self.disc_x
+        self.place(disc_x, GROUND - 34, self.sprites.get(DISC, 1, disc, 6, 6))
 
     def draw_recognizer(self):
         """Its parts sit where the game puts them; one game pixel is 4 here."""
         x, y = 740, 14 + round(5 * math.sin(self.time / 14))
-        halves = [(0, False), (60, True)]
-        for dx, mirror in halves:
-            self.place(x + dx, y, self.sprites.get(RECOG_HALF, 2, RED, 8, 8, mirror))
-        flap = self.time // 5 % 2
-        without = (2, 3) if self.open_gap() else ()
-        self.place(x + 28, y + 4, self.sprites.get(RECOG_DOME + flap, 1, "#3fd07a", 8, 2, False,
-                                                    without))
-        open_eye = self.time % 120 > 80
-        eye = self.sprites.get(RECOG_EYE + self.time // 7 % 4, 1, WHITE if open_eye else PINK, 4, 4)
+        for offset, mirror in ((0, False), (60, True)):
+            self.place(x + offset, y, self.sprites.get(RECOG_HALF, 2, RED, 8, 8, mirror))
+
+        flap = self.time // 5 % 2       # The dome has two pictures, which take turns.
+        flap_rows = (2, 3) if self.open_gap() else ()       # What the open-gap mod takes away.
+        dome = self.sprites.get(RECOG_DOME + flap, 1, "#3fd07a", 8, 2, without=flap_rows)
+        self.place(x + 28, y + 4, dome)
+
+        eye_picture = RECOG_EYE + self.time // 7 % 4
+        eye_open = self.time % 120 > 80                     # White: the time to hit it.
+        eye = self.sprites.get(eye_picture, 1, WHITE if eye_open else PINK, 4, 4)
         self.place(x + 44, y, eye)

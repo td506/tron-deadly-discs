@@ -22,6 +22,9 @@ LIST = "files.json"                     # {path in app/: SHA-256}
 SOURCE = HERE / "source.txt"            # Where the master folder is.
 NEW, OLD = HERE / "update_new", HERE / "update_old"
 ANSWER_TIME = 1.5                       # Seconds to wait for the computer with the master.
+FILE_SHARING_PORT = 445
+ANY_PROCESS = -1                        # For the Windows call AllowSetForegroundWindow.
+MB_ICONERROR = 0x10
 
 
 def reachable(source):
@@ -29,13 +32,15 @@ def reachable(source):
     if not str(source).startswith("\\\\"):
         return source.is_dir()
     try:
-        socket.create_connection((str(source).split("\\")[2], 445), ANSWER_TIME).close()
+        computer = str(source).split("\\")[2]
+        socket.create_connection((computer, FILE_SHARING_PORT), ANSWER_TIME).close()
         return True
     except OSError:
         return False
 
 
 def read_list(path):
+    """The {path: SHA-256} in a files.json; a path that leads outside the folder is an error."""
     files = json.loads(path.read_text(encoding="utf-8"))
     for name in files:
         parts = PurePosixPath(name)
@@ -118,7 +123,7 @@ def main():
         try:
             note = update(Path(SOURCE.read_text(encoding="utf-8")))
             if note.startswith("Updated"):      # This file may be new too, so start afresh.
-                ctypes.windll.user32.AllowSetForegroundWindow(-1)       # So its window is active.
+                ctypes.windll.user32.AllowSetForegroundWindow(ANY_PROCESS)  # So it is active.
                 subprocess.Popen([sys.executable, __file__, "--updated", note], cwd=HERE)
                 return
         except Exception as error:      # The copy here still plays; say why it is not newer.
@@ -136,5 +141,5 @@ if __name__ == "__main__":
         main()
     except Exception as error:
         ctypes.windll.user32.MessageBoxW(None, f"{type(error).__name__}: {error}",
-                                         "TRON Deadly Discs", 0x10)
+                                         "TRON Deadly Discs", MB_ICONERROR)
         sys.exit(1)

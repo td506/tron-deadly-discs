@@ -75,18 +75,20 @@ def run_dis1600(hints, paths):
     with tempfile.TemporaryDirectory() as tmp:
         rom = Path(tmp) / "tron.bin"
         rom.write_bytes(Path(paths["retail_rom"]).read_bytes())
-        out = Path(tmp) / "out.asm"
-        done = subprocess.run([str(Path(paths["jzintv"]) / "dis1600.exe"), "-f", *flags,
-                               str(rom), str(out)], capture_output=True, text=True)
-        if not out.exists():
-            sys.exit("dis1600 failed:\n" + done.stdout + done.stderr)
-        return out.read_text().splitlines()
+        source = Path(tmp) / "out.asm"
+        command = [str(Path(paths["jzintv"]) / "dis1600.exe"), "-f", *flags, str(rom), str(source)]
+        finished = subprocess.run(command, capture_output=True, text=True)
+        if not source.exists():
+            sys.exit("dis1600 failed:\n" + finished.stdout + finished.stderr)
+        return source.read_text().splitlines()
 
 
 def jump_target(words):
-    """Target of a J/JSR-family instruction from its three encoded words."""
-    w2, w3 = words[1], words[2]
-    return ((w2 & 0xFC) << 8) | (w3 & 0x3FF)
+    """Where a jump (J, JSR and the like) goes, from its three words.
+
+    The second word has the address's high 6 bits, and the third its low 10."""
+    _, high, low = words
+    return (high & 0xFC) << 8 | low & 0x3FF
 
 
 def resolve_symbols(lines):
@@ -301,13 +303,13 @@ def generate():
 
 
 def main():
+    """Write src/tron.asm and make sure that it gives the retail ROM again."""
     generate()
     retail = Path(tb.load_settings()[0]["retail_rom"]).read_bytes()
     built = tb.assemble([], "verify")
     if built != retail:
-        diff = [hex(0x5000 + i // 2) for i in range(0, len(retail), 2)
-                if built[i:i + 2] != retail[i:i + 2]]
-        sys.exit(f"src/tron.asm does NOT rebuild retail; first diffs at {diff[:10]}")
+        first = [hex(address) for address in tb.changed_addresses(retail, built)[:10]]
+        sys.exit(f"src/tron.asm does NOT rebuild retail; first differences at {first}")
     print("src/tron.asm regenerated; rebuilds retail byte-for-byte")
 
 

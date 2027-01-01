@@ -1,11 +1,11 @@
 ;; ======================================================================== ;;
-;;  TRON Deadly Discs mods                                                   ;;
-;;                                                                           ;;
+;;  TRON Deadly Discs mods                                                  ;;
+;;                                                                          ;;
 ;;  Each mod is an IF block that re-ORGs over retail words.  The MOD_*      ;;
 ;;  switches come from options.asm, which tools/tron_build.py writes into   ;;
 ;;  build/ for every build.  With every switch at 0 the output is           ;;
 ;;  byte-identical to the retail cartridge (CRC32 CA447BBD).                ;;
-;;                                                                           ;;
+;;                                                                          ;;
 ;;  Mods marked "(Hack.cfg)" reproduce the jzIntv [macro] patches from      ;;
 ;;  "Tron Deadly Discs (Hack).cfg".                                         ;;
 ;; ======================================================================== ;;
@@ -17,13 +17,13 @@
 ;; ------------------------------------------------------------------------ ;;
         IF MOD_COLORS
         ORG     Init_Tron               ; $50F9 attr word
-        DECLE   $0055           ; Tron: light blue (retail $0042 red)
+        DECLE   $0055           ; Tron: lilac (retail $0042, orange)
         ORG     Init_TronDisc           ; $5109 attr word
-        DECLE   $0081           ; Tron's disc: blue (retail $0086 yellow)
+        DECLE   $0081           ; Tron's disc: blue (retail $0086, yellow)
         ORG     SpawnWave + $25         ; $5C2A: low word of MVII #$1855 (warrior attr)
-        DECLE   $0054           ; Warriors: pink (retail $0055 light blue)
+        DECLE   $0054           ; Warriors: red (retail $0055, lilac)
         ORG     Init_EnemyDisc          ; $5DB4 attr word
-        DECLE   $0080           ; Enemy discs: black (retail $0081 blue)
+        DECLE   $0080           ; Enemy discs: black (retail $0081, blue)
         ENDI
 
 ;; ------------------------------------------------------------------------ ;;
@@ -91,7 +91,7 @@
 ;;  Recognizer eye: bigger, easier to hit (Hack.cfg)                        ;;
 ;; ------------------------------------------------------------------------ ;;
         IF MOD_RECOG_BIG_EYE
-;;  Words $532F/$5337/$533F/$5347 (the eye's own rows) are left as-is.     ;;
+;;  Words $532F/$5337/$533F/$5347 (the eye's own rows) are left as-is.      ;;
         ORG     MobGraphics + 8 * $34   ; $532D: pictures $34-$37 (TypeRecogEye)
         DECLE   $7E, $FF
         ORG     $5330
@@ -120,10 +120,10 @@
 
 ;; ------------------------------------------------------------------------ ;;
 ;;  Tron runs about 25% faster (measured below level 8; the other levels    ;;
-;;  are unconfirmed).  Enemy speeds matched retail in wave 1.  The low byte  ;;
-;;  of Obj0_Speed is both his speed and his energy: HitTron subtracts from   ;;
-;;  it and kills him at 0 or below, so he is tougher.  Each hit also slows   ;;
-;;  his disc, so surviving more hits can leave it slower than retail can.    ;;
+;;  are unconfirmed).  Enemy speeds matched retail in wave 1.  The low byte ;;
+;;  of Obj0_Speed is both his speed and his energy: HitTron subtracts from  ;;
+;;  it and kills him at 0 or below, so he is tougher.  Each hit also slows  ;;
+;;  his disc, so surviving more hits can leave it slower than retail can.   ;;
 ;; ------------------------------------------------------------------------ ;;
         IF MOD_TRON_SPEED
         ORG     Init_Tron + $0E                 ; $5107: game start, both halves
@@ -137,11 +137,11 @@
         ENDI
 
 ;; ------------------------------------------------------------------------ ;;
-;;  Tron slides along the side walls.  Retail stops him dead on touching     ;;
-;;  one and then ignores directions: straight up and down at the left wall,  ;;
-;;  up at the right one.  This drops that filter (its words hold WallSlide), ;;
-;;  puts him back on the wall's slanted edge and keeps his up/down speed.    ;;
-;;  Doors still work, but only when he moves toward one.                     ;;
+;;  Tron slides along the side walls.  Retail stops him dead on touching    ;;
+;;  one and then ignores directions: straight up and down at the left wall, ;;
+;;  up at the right one.  This drops that filter (its words hold WallSlide),;;
+;;  puts him back on the wall's slanted edge and keeps his up/down speed.   ;;
+;;  Doors still work, but only when he moves toward one.                    ;;
 ;; ------------------------------------------------------------------------ ;;
         IF MOD_WALL_SLIDE
         ORG     $556A                   ; in SetPairDirection: the filter, to $558A

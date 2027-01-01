@@ -51,6 +51,7 @@ and controller options last saved by the launcher.
 | `tools/trace_session.py` | Play under jzIntv's attribute logger; merges into coverage.txt |
 | `launch_tron.bat` | Opens the launcher (checks Python is installed) |
 | `tools/tron_build.py` | Assemble, verify, run; display/controller options; file checks |
+| `tools/game_files.py` | Finds the player's game files in `Your game files`, whatever they are called |
 | `tools/tron_launcher.py` | The launcher window, with `launcher_style.py` (colors, controls) and `launcher_scene.py` (the moving picture) |
 | `tools/previews.py` | Takes the launcher's screenshots, into `build/` |
 | `tools/right_stick.py` | Right stick -> throw keys (see The controller) |

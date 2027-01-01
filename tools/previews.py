@@ -1,9 +1,7 @@
 """Screenshots for the launcher, taken from the player's own game.
 
-The test build plays a short scripted game without a window, once as it is and once with the HD art
-pack.
-The pictures stay in build/, which git ignores.  Tk reads them as they are, so nothing needs
-installing.
+The jzIntv that comes with NEON plays a short scripted game without a window, once as it is and once
+with the HD art.  The pictures stay in build/, which git ignores.
 """
 import hashlib
 import os
@@ -14,11 +12,12 @@ from pathlib import Path
 import tron_build as tb
 
 FOLDER = tb.BUILD / "previews"
-SIZE = 640, 400         # HD pictures; the original ones are half that, to be shown doubled.
+SIZE = 640, 400         # The HD pictures.  The original ones are half that, to be shown doubled.
 EVERY = 60              # Frames between screenshots,
-WANTED = (2, 11, 13, 22, 26, 30)         # and which of them the launcher shows.
+WANTED = (2, 11, 13, 22, 26, 30)        # and which of them the launcher shows, counted from 0.
 
-# Frame and key: past the title, through the menu, then some running and throwing.
+# The frame at which each key goes down (+) or up (-): past the title, through the menu, then some
+# running and throwing.
 KEYS = """300 +UP
 308 -UP
 330 +1
@@ -48,7 +47,7 @@ KEYS = """300 +UP
 1700 +3
 1706 -3
 """
-INSTRUCTIONS = 1875 * EVERY     # About as many as the game runs in that many frames.
+INSTRUCTIONS = 1875 * EVERY             # About as many as the game runs in that many frames.
 
 
 def stamp(paths, pack):
@@ -79,21 +78,29 @@ def previews(paths, pack=None):
 
 
 def play(paths, pack, work):
+    """Play the scripted game, saving a screenshot every so often as work/shot*."""
     (work / "keys.txt").write_text(KEYS)
-    env = {name: value for name, value in os.environ.items() if not name.startswith("JZINTV_HD_")}
-    env.update({"SDL_VIDEODRIVER": "dummy", "JZINTV_HD_INPUT": str(work / "keys.txt")})
-    step = f"r {INSTRUCTIONS}\n"
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith("JZINTV_HD_")}
+    environment.update({"SDL_VIDEODRIVER": "dummy",         # No window.
+                        "JZINTV_HD_INPUT": str(work / "keys.txt")})
+    step = f"r {INSTRUCTIONS}\n"        # The debugger's command to run on.
     if pack:
-        env.update({"JZINTV_HD_PACK": str(pack), "JZINTV_HD_SHOT": str(work / "shot"),
-                    "JZINTV_HD_SHOT_EVERY": str(EVERY)})
+        environment.update({"JZINTV_HD_PACK": str(pack),
+                            "JZINTV_HD_SHOT": str(work / "shot"),
+                            "JZINTV_HD_SHOT_EVERY": str(EVERY)})
     else:
-        step += "vs\n"                  # The debugger's own screenshot, as shot0000.gif.
+        step += "vs\n"                  # And to save a screenshot, as shot0000.gif and so on.
     (work / "run.dbg").write_text(step * (max(WANTED) + 2) + "q\n")
     bios = Path(paths["bios"])
-    args = [str(Path(paths["jzintv_test"]) / "jzintv.exe"), "-z%dx%d" % SIZE, "-a0", "-r0", "-d",
-            f"--script={work / 'run.dbg'}", "-e", str(bios / "exec.bin"),
-            "-g", str(bios / "grom.bin"), str(paths["retail_rom"])]
-    done = subprocess.run(args, cwd=work, env=env, capture_output=True, text=True, timeout=120,
-                          creationflags=subprocess.CREATE_NO_WINDOW)
+    width, height = SIZE
+    command = [str(Path(paths["jzintv_test"]) / "jzintv.exe"), f"-z{width}x{height}",
+               "-a0", "-r0",            # No sound, and as fast as it can.
+               "-d", f"--script={work / 'run.dbg'}",
+               "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
+               str(paths["retail_rom"])]
+    finished = subprocess.run(command, cwd=work, env=environment, capture_output=True, text=True,
+                              timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
     if not any(work.glob("shot*")):
-        raise RuntimeError("no screenshots were saved:\n" + (done.stdout + done.stderr)[-500:])
+        log = finished.stdout + finished.stderr
+        raise RuntimeError("no screenshots were saved:\n" + log[-500:])

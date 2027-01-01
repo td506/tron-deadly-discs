@@ -57,33 +57,43 @@ def outlined_button(parent, words, command, fonts, color=CYAN, size=None, **opti
     """A button with a colored outline that fills in when selected or under the mouse.
 
     The outline is `.master`."""
-    edge = tk.Frame(parent, bg=color)
-    button = tk.Button(edge, text=words, command=command, font=size or fonts.body, fg=color,
+    outline = tk.Frame(parent, bg=color)
+    button = tk.Button(outline, text=words, command=command, font=size or fonts.body, fg=color,
                        bg=DEEP, activebackground=color, activeforeground=DEEP, relief="flat", bd=0,
                        padx=12, pady=3, cursor="hand2", **options)
     button.pack(padx=2, pady=2, fill="both", expand=True)
-    reasons = set()
+    reasons = set()         # Why it is filled in now: "mouse", "focus" or both.
 
-    def light(reason, on):
-        (reasons.add if on else reasons.discard)(reason)
+    def fill_in(reason, starts):
+        if starts:
+            reasons.add(reason)
+        else:
+            reasons.discard(reason)
         button.config(bg=color if reasons else DEEP, fg=DEEP if reasons else color)
-    for event, reason, on in (("<Enter>", "mouse", True), ("<Leave>", "mouse", False),
-                              ("<FocusIn>", "focus", True), ("<FocusOut>", "focus", False)):
-        button.bind(event, lambda event, reason=reason, on=on: light(reason, on))
+    for event_name, reason, starts in (("<Enter>", "mouse", True),
+                                       ("<Leave>", "mouse", False),
+                                       ("<FocusIn>", "focus", True),
+                                       ("<FocusOut>", "focus", False)):
+        button.bind(event_name,
+                    lambda event, reason=reason, starts=starts: fill_in(reason, starts))
     return button
 
 
-def disc_image(lit):
-    """The check mark: a small disc, dark or lit."""
-    image = tk.PhotoImage(width=18, height=18)
-    rings = ((8.6, CYAN), (6.8, NAVY), (5.2, HOT_PINK), (2.2, WHITE)) if lit else ((8.6, TEAL),
-                                                                                  (6.8, NAVY))
-    for y in range(18):
-        for x in range(18):
-            distance = ((x - 8.5) ** 2 + (y - 8.5) ** 2) ** 0.5
+CHECK_SIZE = 18                         # Pixels, across and down.
+UNTICKED = ((8.6, TEAL), (6.8, NAVY))   # (radius, color) of each ring, from outside in.
+TICKED = ((8.6, CYAN), (6.8, NAVY), (5.2, HOT_PINK), (2.2, WHITE))
+
+
+def disc_image(rings):
+    """The mark of a check box: a small disc made of these rings."""
+    image = tk.PhotoImage(width=CHECK_SIZE, height=CHECK_SIZE)
+    center = (CHECK_SIZE - 1) / 2
+    for y in range(CHECK_SIZE):
+        for x in range(CHECK_SIZE):
+            distance = ((x - center) ** 2 + (y - center) ** 2) ** 0.5
             inside = [color for radius, color in rings if distance <= radius]
             if inside:
-                image.put(inside[-1], (x, y))
+                image.put(inside[-1], (x, y))       # The smallest ring it is inside.
     return image
 
 
@@ -92,16 +102,17 @@ class DiscChecks:
 
     def __init__(self, fonts):
         self.fonts = fonts
-        self.off, self.on = disc_image(False), disc_image(True)
+        self.off, self.on = disc_image(UNTICKED), disc_image(TICKED)
 
     def add(self, parent, words, variable):
+        """A new check box that shows and sets a BooleanVar."""
         background = parent["bg"]
         check = tk.Checkbutton(parent, text="  " + words, variable=variable, image=self.off,
                               selectimage=self.on, compound="left", indicatoron=False,
                               font=self.fonts.label, fg=WHITE, bg=background,
-                              selectcolor=background,
-                              activebackground=background, activeforeground=YELLOW, relief="flat",
-                              offrelief="flat", overrelief="flat", bd=0, anchor="w", cursor="hand2",
+                              selectcolor=background, activebackground=background,
+                              activeforeground=YELLOW, relief="flat", offrelief="flat",
+                              overrelief="flat", bd=0, anchor="w", cursor="hand2",
                               highlightthickness=1, highlightbackground=background,
                               highlightcolor=YELLOW)
         check.bind("<FocusIn>", lambda event: check.config(fg=YELLOW))
@@ -110,11 +121,16 @@ class DiscChecks:
 
 
 def rounded(canvas, left, top, right, bottom, radius, color):
-    """A filled rectangle with round corners."""
-    corners = []
-    for x, y, dx, dy in ((left, top, 1, 1), (right, top, -1, 1),
-                         (right, bottom, -1, -1), (left, bottom, 1, -1)):
-        along, down = (x + dx * radius, y), (x, y + dy * radius)
-        corners += [down, down, (x, y), along, along] if dx == dy else [along, along, (x, y),
-                                                                        down, down]
-    canvas.create_polygon(corners, smooth=True, fill=color)
+    """A filled rectangle with round corners.
+
+    Tk rounds a smooth polygon at every point, except where a point is given twice.  So each corner
+    is one point between two doubled ones, and the sides between the corners stay straight."""
+    points = []
+    # Clockwise from the top left.  inward is the way from a corner into the rectangle.
+    for x, y, inward_x, inward_y in ((left, top, 1, 1), (right, top, -1, 1),
+                                     (right, bottom, -1, -1), (left, bottom, 1, -1)):
+        across, down = (x + inward_x * radius, y), (x, y + inward_y * radius)
+        # Going round, two corners are reached along their upright side and two along the other.
+        first, last = (down, across) if inward_x == inward_y else (across, down)
+        points += [first, first, (x, y), last, last]
+    canvas.create_polygon(points, smooth=True, fill=color)

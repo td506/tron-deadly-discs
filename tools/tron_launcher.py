@@ -12,6 +12,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
+import game_files
 import game_window
 import launcher_style as style
 import pad
@@ -65,32 +66,44 @@ CUT = launcher_scene.HEIGHT - launcher_scene.LOW_HEIGHT # and some of the pictur
 LOW_HEIGHT = HEIGHT - HIDDEN_TOP - CUT
 GAME_CHECK = 50         # Milliseconds between looks at the running game.
 PREVIEW_TIME = 4000     # Milliseconds for each screenshot.
+CONTROLLER_CHECK = 2000 # Milliseconds between looks for a controller,
+FILES_CHECK = 2000      # and for the player's game files while some are missing.
+
+# For the Windows calls in room().
+SPI_GETWORKAREA = 0x30
+SM_CYCAPTION, SM_CYFRAME, SM_CXPADDEDBORDER = 4, 33, 92
+PROCESS_SYSTEM_DPI_AWARE = 1
+MB_ICONERROR = 0x10
 
 
 def room():
-    """Where a window can go: left, top, width and height between the taskbar and a title bar."""
+    """Where a window's inside can go: (left, top, width, height).
+
+    That is the screen without the taskbar, less the height of a title bar."""
+    user32 = ctypes.windll.user32
     area = ctypes.wintypes.RECT()
-    metric = ctypes.windll.user32.GetSystemMetrics
-    ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)  # SPI_GETWORKAREA
-    title = metric(4) + metric(33) + metric(92)         # Caption, frame and its padding.
-    return area.left, area.top, area.right - area.left, area.bottom - area.top - title
+    user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(area), 0)
+    title_bar = sum(user32.GetSystemMetrics(part)
+                    for part in (SM_CYCAPTION, SM_CYFRAME, SM_CXPADDEDBORDER))
+    return area.left, area.top, area.right - area.left, area.bottom - area.top - title_bar
 
 
 def fit_screen():
-    """Before the window is made: allow for small screens and for Windows' display scaling."""
-    os.environ["__COMPAT_LAYER"] = "HIGHDPIAWARE"       # So scaling can't shrink or blur the game.
-    height = room()[3]
+    """Allow for small screens and for Windows' display scaling.  Call this before Launcher()."""
+    # jzIntv inherits this.  It gives the game real pixels, so scaling can't shrink or blur it.
+    os.environ["__COMPAT_LAYER"] = "HIGHDPIAWARE"
+    _, _, _, height = room()
     if height < HEIGHT:
-        tb.DEFAULT_OPTIONS["display"] = "Fullscreen"    # Until the player chooses.
+        tb.DEFAULT_OPTIONS["display"] = "Fullscreen"    # Only until the player chooses.
     if height < LOW_HEIGHT:
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # Smaller, but all of it fits.
+        # Even the low window is too tall once it is scaled up.  In real pixels it is smaller,
+        # but all of it fits.
+        ctypes.windll.shcore.SetProcessDpiAwareness(PROCESS_SYSTEM_DPI_AWARE)
 
 
 class Launcher(tk.Tk):
-    def __init__(self, handheld=False, note="Ready.", full_screen=False):
-        """note is the first status line.
-
-        The other two do nothing: an older handheld.py passes them when it starts this launcher."""
+    def __init__(self, note="Ready."):
+        """note is the first status line."""
         super().__init__()
         self.title("TRON Deadly Discs")
         self.resizable(False, False)
@@ -147,9 +160,10 @@ class Launcher(tk.Tk):
         """The red box with striped lines round its picture."""
         left, top, right, bottom = PANEL
         bottom -= self.cut
-        for n, color in enumerate((*STRIPES, NAVY)):
-            style.rounded(self.box, left + 2 * n, top + 2 * n, right - 2 * n, bottom - 2 * n,
-                          18 - 2 * n, color)
+        for index, color in enumerate((*STRIPES, NAVY)):        # Each inside the one before.
+            inset = 2 * index
+            style.rounded(self.box, left + inset, top + inset, right - inset, bottom - inset,
+                          18 - inset, color)
         self.box.create_text(24, 25, text="TRON DEADLY DISCS", font=self.fonts.heading, fill=WHITE,
                              anchor="w")
         self.box.create_text(WIDTH - 24, 25, text="FOR INTELLIVISION, 1981", font=self.fonts.small,
@@ -173,10 +187,9 @@ class Launcher(tk.Tk):
         for other, tab in self.tabs.items():
             tab.config(fg=YELLOW if other == name else MUTED)
         x = 30 + 130 * list(self.tabs).index(name)
-        for n, color in enumerate(STRIPES):
-            y = 257 + 2 * n - self.cut
-            self.box.create_line(x, y, x + 120, y, fill=color, width=2,
-                                 tags="page")
+        for index, color in enumerate(STRIPES):
+            y = 257 + 2 * index - self.cut
+            self.box.create_line(x, y, x + 120, y, fill=color, width=2, tags="page")
 
     def turn_page(self, step):
         """With the controller: the page beside this one, or the first one for 0.
@@ -220,19 +233,15 @@ class Launcher(tk.Tk):
     # --- Pages ---
 
     def build_play(self, page):
-        """A screenshot in the chosen look, beside the look buttons and the box art."""
+        """A screenshot in the chosen look, beside the look buttons and the box art.
+
+        Until the player's game files are there, the welcome covers the screenshot."""
         screen = tk.Frame(page, bg=TEAL)
         screen.place(x=0, y=0, width=PREVIEW[0] + 4, height=PREVIEW[1] + 4)
         self.preview = tk.Label(screen, bg=DEEP, fg=MUTED, font=self.fonts.body)
         self.preview.place(x=2, y=2, width=PREVIEW[0], height=PREVIEW[1])
 
-        self.welcome = tk.Frame(screen, bg=DEEP)        # Over the picture until all is there.
-        text(self.welcome, "ALMOST READY", ORANGE, font=self.fonts.title).pack(pady=(60, 6))
-        self.welcome_text = text(self.welcome, font=self.fonts.body)
-        self.welcome_text.pack(pady=6)
-        if tb.drop_folder():
-            outlined_button(self.welcome, "OPEN THE FOLDER", lambda: os.startfile(tb.drop_folder()),
-                            self.fonts, size=self.fonts.label).master.pack(pady=14)
+        self.build_welcome(screen)
 
         side = tk.Frame(page, bg=NAVY)
         side.place(x=664, y=0, width=256, height=410)
@@ -248,6 +257,18 @@ class Launcher(tk.Tk):
         if self.box_art:
             tk.Label(side, image=self.box_art, bg=NAVY, bd=0).pack(anchor="w", pady=(10, 0))
 
+    def build_welcome(self, screen):
+        """What a new player sees first; update_welcome() fills in the words and shows it."""
+        self.welcome = tk.Frame(screen, bg=DEEP)
+        text(self.welcome, "ALMOST READY", ORANGE, font=self.fonts.title).pack(pady=(60, 6))
+        self.welcome_text = text(self.welcome, font=self.fonts.body)
+        self.welcome_text.pack(pady=6)
+        folder = game_files.drop_folder()
+        if folder:
+            button = outlined_button(self.welcome, "OPEN THE FOLDER", lambda: os.startfile(folder),
+                                     self.fonts, size=self.fonts.label)
+            button.master.pack(pady=14)
+
     @staticmethod
     def load_box_art():
         """art/boxart.png at half size, or None."""
@@ -258,28 +279,31 @@ class Launcher(tk.Tk):
 
     def build_mods(self, page):
         """Every mod with its description and credit, and the presets."""
-        about = {symbol: (label, description) for symbol, label, description, _ in tb.MODS}
-        for n, groups in enumerate(MOD_COLUMNS):
+        mods = {mod.symbol: mod for mod in tb.MODS}
+        for index, groups in enumerate(MOD_COLUMNS):
             column = tk.Frame(page, bg=NAVY)
-            column.place(x=462 * n, y=0, width=456, height=416)
+            column.place(x=462 * index, y=0, width=456, height=416)
             for heading, symbols in groups:
                 text(column, heading, ORANGE, font=self.fonts.heading).pack(anchor="w", pady=(4, 0))
                 for symbol in symbols:
-                    label, description = about[symbol]
-                    row = tk.Frame(column, bg=NAVY)
-                    row.pack(anchor="w")
-                    self.checks.add(row, label, self.mod_vars[symbol]).pack(side="left")
-                    if symbol in CREDIT_TAGS:
-                        text(row, CREDIT_TAGS[symbol], YELLOW, font=self.fonts.small).pack(
-                            side="left", padx=(8, 0))
-                    text(column, description, MUTED, font=self.fonts.small).pack(
-                        anchor="w", padx=(28, 0), pady=(0, 2))
+                    self.add_mod(column, mods[symbol])
         presets = tk.Frame(page, bg=NAVY)
         presets.place(x=0, y=368)
         for words, mods in (("ORIGINAL GAME", []), ("HACK.CFG PRESET", tb.HACK_PRESET)):
             outlined_button(presets, words, lambda mods=mods: self.preset(mods),
                             self.fonts).master.pack(side="left", padx=(0, 10))
         text(page, CREDITS, MUTED, font=self.fonts.small).place(x=2, y=322)
+
+    def add_mod(self, column, mod):
+        """A mod's check box, with the credit tag beside it and the description under it."""
+        row = tk.Frame(column, bg=NAVY)
+        row.pack(anchor="w")
+        self.checks.add(row, mod.label, self.mod_vars[mod.symbol]).pack(side="left")
+        if mod.symbol in CREDIT_TAGS:
+            tag = text(row, CREDIT_TAGS[mod.symbol], YELLOW, font=self.fonts.small)
+            tag.pack(side="left", padx=(8, 0))
+        description = text(column, mod.description, MUTED, font=self.fonts.small)
+        description.pack(anchor="w", padx=(28, 0), pady=(0, 2))
 
     def build_settings(self, page, options):
         """Display and controller on the left, files on the right."""
@@ -326,37 +350,44 @@ class Launcher(tk.Tk):
         text(right, "FILES", ORANGE, font=self.fonts.heading).grid(row=0, column=0, sticky="w",
                                                                    pady=(4, 4))
         self.file_status = {}
-        for i, (key, label, kind) in enumerate(FILES):
-            text(right, label, font=self.fonts.body).grid(row=2 * i + 1, column=0, sticky="w")
-            outlined_button(right, "Browse", lambda key=key, kind=kind: self.browse(key, kind),
-                            self.fonts, size=self.fonts.small).master.grid(
-                row=2 * i + 1, column=1, rowspan=2, sticky="e", pady=4)
+        for index, (key, label, kind) in enumerate(FILES):
+            row = 2 * index + 1         # The name, with its status in the row below.
+            text(right, label, font=self.fonts.body).grid(row=row, column=0, sticky="w")
+            browse = outlined_button(right, "Browse",
+                                     lambda key=key, kind=kind: self.browse(key, kind),
+                                     self.fonts, size=self.fonts.small)
+            browse.master.grid(row=row, column=1, rowspan=2, sticky="e", pady=4)
             status = text(right, font=self.fonts.small)
-            status.grid(row=2 * i + 2, column=0, sticky="w", pady=(0, 8))
+            status.grid(row=row + 1, column=0, sticky="w", pady=(0, 8))
             self.file_status[key] = status
         outlined_button(right, "VERIFY THE MODS", lambda: self.work(self.do_verify),
                         self.fonts).master.grid(row=12, column=0, sticky="w", pady=(10, 0))
 
+    # --- The player's game files ---
+
     def look_for_files(self):
-        """Until the game files are there, look for them in the drop folder every two seconds."""
-        if not self.ready and tb.drop_folder():
-            self.refresh_files()
+        """Look in the drop folder again and again, until the game can be played."""
+        if self.ready:
+            return
+        if game_files.drop_folder():
+            self.refresh_files()        # Collects what is there now.
             if self.ready:
                 self.status.set("All your game files are here. Press PLAY.")
-        if not self.ready:
-            self.after(2000, self.look_for_files)
+        self.after(FILES_CHECK, self.look_for_files)
 
     def update_welcome(self):
-        """Say which game files are still missing, or show the picture if none is."""
-        absent = tb.collect_game_files(self.paths) if tb.drop_folder() else []
-        if not absent:
+        """Collect new game files, then list the missing ones, or show the picture if none is."""
+        missing = game_files.collect(self.paths) if game_files.drop_folder() else []
+        if not missing:
             self.welcome.place_forget()
             return
-        self.welcome_text.config(text="\n".join((
-            f'Put your own copies of these into the folder "{tb.DROP_NAME}":', "",
-            *(f"     {name}" for name in absent), "",
-            "Any file name will do, and zips are fine too.",
-            "They are found by themselves; nothing else to set up.")))
+        lines = [f'Put your own copies of these into the folder "{game_files.DROP_FOLDER_NAME}":',
+                 "",
+                 *(f"     {description}" for description in missing),
+                 "",
+                 "Any file name will do, and zips are fine too.",
+                 "They are found by themselves; nothing else to set up."]
+        self.welcome_text.config(text="\n".join(lines))
         self.welcome.place(x=2, y=2, width=PREVIEW[0], height=PREVIEW[1])
 
     # --- The look and its screenshots ---
@@ -400,13 +431,13 @@ class Launcher(tk.Tk):
 
     def show_screenshot(self):
         images = self.screenshots.get(self.hd_art.get())
+        being_made = self.hd_art.get() in self.screenshots and images is None
         if images:
             self.preview.config(image=images[self.shown % len(images)])
+        elif being_made:
+            self.preview.config(image="", text="Taking screenshots of your game...")
         else:
-            words = ("Taking screenshots of your game..." if self.hd_art.get() in self.screenshots
-                     and images is None else
-                     "No screenshots.\nThey need the NEON download.")
-            self.preview.config(image="", text=words)
+            self.preview.config(image="", text="No screenshots.\nThey need the NEON download.")
 
     def next_screenshot(self):
         self.shown += 1
@@ -424,23 +455,28 @@ class Launcher(tk.Tk):
         return [symbol for symbol, chosen in self.mod_vars.items() if chosen.get()]
 
     def update_summary(self):
-        """Say in one line what Play will start."""
-        self.box.itemconfig("summary", text="    ".join((
-            count_mods(self.selected()) + " on",
-            "NEON picture" if self.hd_art.get() else "1981 picture",
-            "D-pad: move    A: pick    LB RB: page    Start: play" if self.controller else
-            "No controller (the keyboard works)")))
+        """Say in one line what Play will start, and how to get about."""
+        mods = count_mods(self.selected()) + " on"
+        picture = "NEON picture" if self.hd_art.get() else "1981 picture"
+        controls = ("D-pad: move    A: pick    LB RB: page    Start: play" if self.controller else
+                    "No controller (the keyboard works)")
+        self.box.itemconfig("summary", text="    ".join((mods, picture, controls)))
 
     def options(self):
-        return {"display": self.display.get(), "smoothing": self.smoothing.get(),
-                "right_stick": "1" if self.right_stick.get() else "0",
-                "emulator": self.emulator.get(), "hd_art": "1" if self.hd_art.get() else "0"}
+        """What is chosen now, as tron_build.py saves it."""
+        return {
+            "display": self.display.get(),
+            "smoothing": self.smoothing.get(),
+            "right_stick": "1" if self.right_stick.get() else "0",
+            "emulator": self.emulator.get(),
+            "hd_art": "1" if self.hd_art.get() else "0",
+        }
 
     def poll_controller(self):
-        """Show whether a controller is connected, every two seconds."""
+        """Keep showing whether a controller is connected."""
         self.controller = right_stick.controller_connected()
         self.update_summary()
-        self.after(2000, self.poll_controller)
+        self.after(CONTROLLER_CHECK, self.poll_controller)
 
     def browse(self, key, kind):
         """Ask for a file or folder and save the choice."""
@@ -460,7 +496,7 @@ class Launcher(tk.Tk):
 
     def refresh_files(self):
         """Check every file again; Play and Verify wait until the needed ones are there."""
-        self.update_welcome()
+        self.update_welcome()           # First, because it can add files and change the paths.
         self.problems = tb.check_paths(self.paths)
         for key, label in self.file_status.items():
             problem = self.problems[key]
@@ -475,7 +511,8 @@ class Launcher(tk.Tk):
         if not self.hd_ready:
             self.hd_art.set(False)
         if not self.ready:
-            self.status.set("Add your game files to play." if tb.drop_folder() else NOT_READY)
+            self.status.set("Add your game files to play." if game_files.drop_folder() else
+                            NOT_READY)
         self.scene.load(None if self.problems["retail_rom"]
                         else Path(self.paths["retail_rom"]).read_bytes())
         self.update_look()
@@ -490,8 +527,8 @@ class Launcher(tk.Tk):
     def guard(self, action):
         try:
             message = action()
-        except Exception as e:  # show assembler/path errors in the window
-            message = f"Error: {e}"
+        except Exception as error:      # A wrong file or a failed build: say so in the window.
+            message = f"Error: {error}"
         self.after(0, self.status.set, message)
 
     def do_play(self):
@@ -540,7 +577,10 @@ class Launcher(tk.Tk):
 
 
 def count_mods(mods):
-    return "No mods" if not mods else "1 mod" if len(mods) == 1 else f"{len(mods)} mods"
+    """How many mods, in words: "No mods", "1 mod", "2 mods" and so on."""
+    if not mods:
+        return "No mods"
+    return "1 mod" if len(mods) == 1 else f"{len(mods)} mods"
 
 
 def shorten(path, limit=58):
@@ -554,5 +594,5 @@ if __name__ == "__main__":
         Launcher().mainloop()
     except Exception as error:          # There is no console to show it in.
         ctypes.windll.user32.MessageBoxW(None, f"{type(error).__name__}: {error}",
-                                         "TRON Deadly Discs", 0x10)
+                                         "TRON Deadly Discs", MB_ICONERROR)
         raise

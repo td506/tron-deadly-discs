@@ -2,9 +2,9 @@
 
     py -3 tools/make_handheld.py <folder> [--pack <pack.jzhd>]
 
-Put the folder on a shared folder at home.  On the handheld, open it and run "Install TRON.bat" once;
-after that the desktop shortcut starts the launcher and fetches whatever changed here (handheld.py).
-It starts with the mods and look last saved by the launcher on this PC.
+Put the folder on a shared folder at home.  On the handheld, open it and run "Install TRON.bat"
+once; after that the desktop shortcut starts the launcher and fetches whatever changed here
+(handheld.py).  It starts with the mods and look last saved by the launcher on this PC.
 
 It holds the game, the BIOS, the emulators and a small Python with Tk, so keep it private.  An
 existing folder is only replaced if this script made it.
@@ -23,16 +23,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tron_build as tb  # noqa: E402
-from make_portable import PYTHON_SHA256, PYTHON_ZIP  # noqa: E402
+from make_portable import PYTHON_SHA256, PYTHON_ZIP, file_problem  # noqa: E402
 
 TOOLS = Path(__file__).resolve().parent
 TK_MSI = PYTHON_ZIP.with_name("python-3.11.9-amd64-tcltk.msi")  # python.org/ftp/python/3.11.9/amd64
 TK_SHA256 = "c8845743fb77abec0f01faa823bf3300e2113ef344758fc36360fee3dd71a8a8"
 MARK = "made by make_handheld.txt"
-SCRIPTS = ("tron_launcher.py", "launcher_style.py", "launcher_scene.py", "tron_build.py",
-           "right_stick.py", "previews.py", "disasm.py", "pad.py", "game_window.py",
-           "tron.kbd", "handheld.py")
-SOURCES = ("tron.asm", "mods.asm", "labels.txt", "coverage.txt")
+# What the launcher needs from tools/ and src/, for this folder and for make_package.py's download.
+LAUNCHER_FILES = ("tron_launcher.py", "launcher_style.py", "launcher_scene.py", "tron_build.py",
+                  "game_files.py", "right_stick.py", "previews.py", "disasm.py", "pad.py",
+                  "game_window.py", "tron.kbd")
+SOURCE_FILES = ("mods.asm", "labels.txt", "coverage.txt")
 
 INSTALL = """@echo off
 set "TRON=%LOCALAPPDATA%\\TRON Deadly Discs"
@@ -63,38 +64,32 @@ This folder holds the game and the Intellivision BIOS: do not share it publicly.
 """
 
 
-def check(path, sha256):
-    if not path.is_file():
-        return f"not found: {path}"
-    if hashlib.sha256(path.read_bytes()).hexdigest() != sha256:
-        return f"{path.name} is not the expected file (SHA-256 mismatch)"
-    return ""
-
-
 def add_python(folder):
-    """The embeddable Python plus Tk, which it comes without."""
+    """Put a small Python in the folder: the embeddable one plus Tk, which it comes without."""
     with zipfile.ZipFile(PYTHON_ZIP) as archive:
         archive.extractall(folder)
-    with tempfile.TemporaryDirectory(dir=tb.BUILD) as work:     # Unpacked only, not installed.
+    with tempfile.TemporaryDirectory(dir=tb.BUILD) as work:
+        # /a only unpacks the files; nothing is installed on this PC.
         subprocess.run(f'msiexec /a "{TK_MSI}" /qn TARGETDIR="{work}"', check=True)
-        work = Path(work)
-        for path in (work / "DLLs").iterdir():
+        unpacked = Path(work)
+        for path in (unpacked / "DLLs").iterdir():
             if path.suffix in (".pyd", ".dll"):
                 shutil.copy(path, folder)
-        shutil.copytree(work / "Lib" / "tkinter", folder / "Lib" / "tkinter",
+        shutil.copytree(unpacked / "Lib" / "tkinter", folder / "Lib" / "tkinter",
                         ignore=shutil.ignore_patterns("test", "__pycache__"))
-        shutil.copytree(work / "tcl", folder / "tcl",
+        shutil.copytree(unpacked / "tcl", folder / "tcl",
                         ignore=shutil.ignore_patterns("demos", "*.lib", "*.sh", "tix*", "nmake"))
-    search = folder / "python311._pth"
-    search.write_text("Lib\n" + search.read_text())
+    search_path = folder / "python311._pth"     # Lists the only places this Python looks in.
+    search_path.write_text("Lib\n" + search_path.read_text())
 
 
 def icon():
     """The launcher's lit disc as a .ico: one 256-pixel PNG."""
-    rings = ((122, (127, 224, 238)), (97, (28, 20, 70)), (74, (255, 47, 110)), (31, (255, 255, 255)))
+    cyan, navy, pink, white = (127, 224, 238), (28, 20, 70), (255, 47, 110), (255, 255, 255)
+    rings = (122, cyan), (97, navy), (74, pink), (31, white)        # (radius, color).
     rows = b""
     for y in range(256):
-        rows += b"\0"
+        rows += b"\0"                   # Each row of a PNG starts with its filter: none.
         for x in range(256):
             distance = ((x - 127.5) ** 2 + (y - 127.5) ** 2) ** 0.5
             inside = [color for radius, color in rings if distance <= radius]
@@ -109,19 +104,20 @@ def icon():
 
 
 def make(folder, pack):
+    """Check everything that is needed, then fill the folder."""
     paths, mods = tb.load_settings()
     options = tb.load_options()
     problems = tb.check_paths(paths)
-    bad = [f"{key}: {problems[key]}" for key in ("bios", "retail_rom", "jzintv", "jzintv_test")
-           if problems[key]]
-    bad += [problem for problem in (check(PYTHON_ZIP, PYTHON_SHA256), check(TK_MSI, TK_SHA256))
-            if problem]
+    errors = [f"{key}: {problems[key]}" for key in ("bios", "retail_rom", "jzintv", "jzintv_test")
+              if problems[key]]
+    errors += filter(None, (file_problem(PYTHON_ZIP, PYTHON_SHA256),
+                            file_problem(TK_MSI, TK_SHA256)))
     if pack and not pack.is_file():
-        bad.append(f"pack not found: {pack}")
+        errors.append(f"pack not found: {pack}")
     if folder.exists() and not (folder / MARK).is_file():
-        bad.append(f"{folder} already exists and was not made by this script")
-    if bad:
-        sys.exit("ERROR:\n  " + "\n  ".join(bad))
+        errors.append(f"{folder} already exists and was not made by this script")
+    if errors:
+        sys.exit("ERROR:\n  " + "\n  ".join(errors))
 
     tb.assemble(mods, "handheld", paths=paths)          # Also makes src/tron.asm if need be.
     if folder.exists():
@@ -131,9 +127,9 @@ def make(folder, pack):
     for name in ("tools", "src", "bios", "art", "jzintv/bin", "jzintv-hd/bin", rom.parent):
         (app / name).mkdir(parents=True)
     (folder / MARK).write_text("make_handheld.py replaces this folder when run again.\n")
-    for name in SCRIPTS:
+    for name in (*LAUNCHER_FILES, "handheld.py"):
         shutil.copy(TOOLS / name, app / "tools")
-    for name in SOURCES:
+    for name in (*SOURCE_FILES, "tron.asm"):
         shutil.copy(tb.SRC / name, app / "src")
     for name in ("exec.bin", "grom.bin"):
         shutil.copy(Path(paths["bios"]) / name, app / "bios")
@@ -148,7 +144,8 @@ def make(folder, pack):
     add_python(app / "python")
     (app / "tron.ico").write_bytes(icon())
     options = {**options, "display": "Fullscreen", "hd_art": "1" if pack else "0"}
-    (app / "first_settings.json").write_text(json.dumps({"mods": mods, "options": options}, indent=1))
+    first_settings = {"mods": mods, "options": options}
+    (app / "first_settings.json").write_text(json.dumps(first_settings, indent=1))
 
     (folder / "README.txt").write_text(README)
     (folder / "Install TRON.bat").write_bytes(INSTALL.replace("\n", "\r\n").encode("ascii"))
@@ -160,11 +157,11 @@ def make(folder, pack):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("folder", type=Path)
-    ap.add_argument("--pack", type=Path, help="a compiled art pack (pack.jzhd)")
-    args = ap.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--pack", type=Path, help="a compiled art pack (pack.jzhd)")
+    args = parser.parse_args()
     make(args.folder.resolve(), args.pack)
 
 

@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tron_build as tb  # noqa: E402
 
 TOOLS = Path(__file__).resolve().parent
+# From python.org/ftp/python/3.11.9.
 PYTHON_ZIP = tb.ROOT.parent / "tools" / "downloads" / "python" / "python-3.11.9-embed-amd64.zip"
 PYTHON_SHA256 = "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
 MARK = "made by make_portable.txt"
@@ -39,22 +40,31 @@ This folder holds the game and the Intellivision BIOS: do not share it publicly.
 """
 
 
+def file_problem(path, sha256):
+    """What is wrong with a downloaded file, or "" if it is the expected one."""
+    if not path.is_file():
+        return f"not found: {path}"
+    if hashlib.sha256(path.read_bytes()).hexdigest() != sha256:
+        return f"{path.name} is not the expected file (SHA-256 mismatch)"
+    return ""
+
+
 def make(folder, pack, python_zip):
+    """Check everything that is needed, then fill the folder."""
     paths, mods = tb.load_settings()
     emulator = "jzintv_test" if pack else "jzintv"
     problems = tb.check_paths(paths)
-    bad = [f"{key}: {problems[key]}" for key in ("bios", "retail_rom", "jzintv", emulator)
-           if problems[key]]
+    errors = [f"{key}: {problems[key]}" for key in ("bios", "retail_rom", "jzintv", emulator)
+              if problems[key]]
     if pack and not pack.is_file():
-        bad.append(f"pack not found: {pack}")
-    if not python_zip.is_file():
-        bad.append(f"embeddable Python not found: {python_zip}")
-    elif hashlib.sha256(python_zip.read_bytes()).hexdigest() != PYTHON_SHA256:
-        bad.append(f"{python_zip.name} is not the expected file (SHA-256 mismatch)")
+        errors.append(f"pack not found: {pack}")
+    python_problem = file_problem(python_zip, PYTHON_SHA256)
+    if python_problem:
+        errors.append(python_problem)
     if folder.exists() and not (folder / MARK).is_file():
-        bad.append(f"{folder} already exists and was not made by this script")
-    if bad:
-        sys.exit("ERROR:\n  " + "\n  ".join(bad))
+        errors.append(f"{folder} already exists and was not made by this script")
+    if errors:
+        sys.exit("ERROR:\n  " + "\n  ".join(errors))
 
     rom = tb.assemble(mods, "portable", paths=paths)
     if folder.exists():
@@ -80,12 +90,12 @@ def make(folder, pack, python_zip):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("folder", type=Path)
-    ap.add_argument("--pack", type=Path, help="a compiled art pack (pack.jzhd)")
-    ap.add_argument("--python", type=Path, default=PYTHON_ZIP, help="the embeddable Python zip")
-    args = ap.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--pack", type=Path, help="a compiled art pack (pack.jzhd)")
+    parser.add_argument("--python", type=Path, default=PYTHON_ZIP, help="the embeddable Python zip")
+    args = parser.parse_args()
     make(args.folder.resolve(), args.pack, args.python)
 
 

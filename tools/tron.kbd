@@ -1,11 +1,12 @@
-; jzIntv kbdhackfile: the complete Xbox controller scheme for TRON Deadly Discs.
-; Every controller input is bound here, so none of jzIntv's built-in joystick
-; defaults apply.
+; The whole Xbox controller layout for TRON Deadly Discs, as a jzIntv
+; "kbdhackfile".  Every input is listed, so that none of jzIntv's own
+; controller defaults apply.
 ;
 ;   Left stick   -> left controller disc (move)
-;   Right stick  -> keyboard 1-9 via tools/right_stick.py (throw, 8 directions)
+;   Right stick  -> nothing here; right_stick.py presses 1-9 (throw)
 ;   D-pad        -> right controller keypad 1-9 (throw)
 ;   A            -> right controller keypad 5 (block / duck)
+;   View         -> quit the game
 ;   Everything else (other buttons, triggers) -> nothing
 
 MAP 0
@@ -28,7 +29,7 @@ JS0A_SSE  PD0L_J_SSE
 JS0A_SE   PD0L_J_SE
 JS0A_ESE  PD0L_J_ESE
 
-; Same stick under its unlettered name (jzIntv's built-in default uses JS0_*)
+; The same stick under its other name, which jzIntv's own defaults use
 JS0_E     PD0L_J_E
 JS0_ENE   PD0L_J_ENE
 JS0_NE    PD0L_J_NE
@@ -46,8 +47,8 @@ JS0_SSE   PD0L_J_SSE
 JS0_SE    PD0L_J_SE
 JS0_ESE   PD0L_J_ESE
 
-; Right stick (JS0B, --js0b in tron_build.py) -> nothing; tools/right_stick.py
-; sends the throw keys instead (jzIntv's stick events jam keypad keys)
+; Right stick (JS0B, claimed by --js0b in tron_build.py) -> nothing.  jzIntv's
+; own stick handling jams the keypad, so right_stick.py presses the keys.
 JS0B_E    NA
 JS0B_ENE  NA
 JS0B_NE   NA
@@ -75,7 +76,7 @@ JS0_HAT0_SW  PD0R_KP7
 JS0_HAT0_W   PD0R_KP4
 JS0_HAT0_NW  PD0R_KP1
 
-; Triggers (jzIntv auto-assigns them to JS0C) -> nothing
+; Triggers (jzIntv makes them a stick of their own, JS0C) -> nothing
 JS0C_E    NA
 JS0C_ENE  NA
 JS0C_NE   NA

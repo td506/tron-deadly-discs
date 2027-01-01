@@ -3,10 +3,9 @@
     py tools/trace_session.py          play; close the window when done
     py tools/trace_session.py --merge  only merge an existing build/trace/dump.atr
 
-jzIntv records, per address, whether it was fetched as code or read as data.
-The debugger script dumps that map every ~5 s (so closing the window at any
-time keeps it); afterwards the cartridge part ($5000-$5FFF) is merged into
-src/coverage.txt, which tools/disasm.py uses as code/data hints.
+For each address jzIntv records whether it was fetched as code or read as data.  Its debugger saves
+that map about every 5 seconds, so the window can be closed at any time.  Afterwards the cartridge's
+part ($5000-$5FFF) is merged into src/coverage.txt, which tools/disasm.py uses as hints.
 """
 import subprocess
 import sys
@@ -17,63 +16,76 @@ import tron_build as tb  # noqa: E402
 
 TRACE = tb.BUILD / "trace"
 COVERAGE = tb.SRC / "coverage.txt"
-CHUNKS = 120            # x ~5 s = ~10 min max; closing the window early is fine
-STEPS = 500000          # debugger 'r' count per chunk (~5 s real time)
+INSTRUCTIONS = 500000   # Between saves of the map: about 5 seconds of play.
+SAVES = 120             # So a session can last about 10 minutes.
 KINDS = ("code", "data", "dbdata")
+CARTRIDGE = range(0x5000, 0x6000)
 
 
-def read_atr(path, lo=0x5000, hi=0x5FFF):
-    """{addr: set(kinds)} for lo..hi from a dump.atr / coverage.txt."""
-    cov = {}
+def read_coverage(path):
+    """{cartridge address: its kinds} from jzIntv's dump.atr or from coverage.txt.
+
+    Both have lines of a kind, a first and a last address."""
+    coverage = {}
     for line in Path(path).read_text().splitlines():
         parts = line.split()
         if len(parts) == 3 and parts[0] in KINDS:
             first, last = int(parts[1], 16), int(parts[2], 16)
-            for addr in range(max(first, lo), min(last, hi) + 1):
-                cov.setdefault(addr, set()).add(parts[0])
-    return cov
+            for address in range(max(first, CARTRIDGE[0]), min(last, CARTRIDGE[-1]) + 1):
+                coverage.setdefault(address, set()).add(parts[0])
+    return coverage
 
 
-def write_coverage(cov):
+def stretches(addresses):
+    """(first, last) of each unbroken run in a sorted list of addresses."""
+    found = []
+    for address in addresses:
+        if found and address == found[-1][1] + 1:
+            found[-1] = found[-1][0], address
+        else:
+            found.append((address, address))
+    return found
+
+
+def write_coverage(coverage):
     lines = ["# Cartridge addresses seen by jzIntv's attribute logger during play.",
              "# Merged by tools/trace_session.py; read by tools/disasm.py."]
     for kind in KINDS:
-        addrs = sorted(a for a, k in cov.items() if kind in k)
-        start = prev = None
-        for a in addrs + [None]:
-            if a is not None and prev is not None and a == prev + 1:
-                prev = a
-                continue
-            if start is not None:
-                lines.append(f"{kind:<6} {start:04X} {prev:04X}")
-            start = prev = a
+        addresses = sorted(address for address, kinds in coverage.items() if kind in kinds)
+        lines += [f"{kind:<6} {first:04X} {last:04X}" for first, last in stretches(addresses)]
     COVERAGE.write_text("\n".join(lines) + "\n")
 
 
+def count_code(coverage):
+    return sum("code" in kinds for kinds in coverage.values())
+
+
 def merge():
+    """Add the last session's map to src/coverage.txt."""
     dump = TRACE / "dump.atr"
     if not dump.exists():
         sys.exit("no build/trace/dump.atr to merge")
-    cov = read_atr(COVERAGE) if COVERAGE.exists() else {}
-    before = sum(1 for k in cov.values() if "code" in k)
-    for a, kinds in read_atr(dump).items():
-        cov.setdefault(a, set()).update(kinds)
-    write_coverage(cov)
-    after = sum(1 for k in cov.values() if "code" in k)
-    print(f"coverage: {after} code words (+{after - before}), {len(cov)} words touched")
+    coverage = read_coverage(COVERAGE) if COVERAGE.exists() else {}
+    before = count_code(coverage)
+    for address, kinds in read_coverage(dump).items():
+        coverage.setdefault(address, set()).update(kinds)
+    write_coverage(coverage)
+    after = count_code(coverage)
+    print(f"coverage: {after} code words (+{after - before}), {len(coverage)} words touched")
 
 
 def play():
+    """Play until the window is closed, then merge what jzIntv recorded."""
     paths = tb.load_settings()[0]
     TRACE.mkdir(parents=True, exist_ok=True)
     (TRACE / "dump.atr").unlink(missing_ok=True)
     script = TRACE / "trace.txt"
-    script.write_text("a\n" + f"r {STEPS}\nd\n" * CHUNKS + "q\n")
+    script.write_text("a\n" + f"r {INSTRUCTIONS}\nd\n" * SAVES + "q\n")
     bios = Path(paths["bios"])
-    cmd = [str(Path(paths["jzintv"]) / "jzintv.exe"), "-d", f"--script={script.name}",
-           *tb.jzintv_args(), "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
-           paths["retail_rom"]]
-    jzintv = subprocess.Popen(cmd, cwd=TRACE, stdin=subprocess.DEVNULL,
+    command = [str(Path(paths["jzintv"]) / "jzintv.exe"), "-d", f"--script={script.name}",
+               *tb.jzintv_args(), "-e", str(bios / "exec.bin"), "-g", str(bios / "grom.bin"),
+               paths["retail_rom"]]
+    jzintv = subprocess.Popen(command, cwd=TRACE, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     tb.start_right_stick(jzintv)
     jzintv.wait()
@@ -81,4 +93,7 @@ def play():
 
 
 if __name__ == "__main__":
-    merge() if "--merge" in sys.argv else play()
+    if "--merge" in sys.argv:
+        merge()
+    else:
+        play()
