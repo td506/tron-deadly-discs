@@ -6,6 +6,7 @@ Pictures come from the player's own files: sprites from the ROM, screenshots fro
 and box art from art/boxart.png if there is one.  The launcher works without any of them."""
 import ctypes
 import ctypes.wintypes
+import os
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -123,6 +124,7 @@ class Launcher(tk.Tk):
         self.refresh_files()
         self.poll_controller()
         self.next_screenshot()
+        self.look_for_files()
         self.after(100, self.focus_force)       # Or the controller does nothing until a tap.
         self.pad = pad.PadControls(self, {
             "start": self.play.invoke, "back": lambda: self.turn_page(0),
@@ -213,6 +215,14 @@ class Launcher(tk.Tk):
         screen.place(x=0, y=0, width=PREVIEW[0] + 4, height=PREVIEW[1] + 4)
         self.preview = tk.Label(screen, bg=DEEP, fg=MUTED, font=self.fonts.body)
         self.preview.place(x=2, y=2, width=PREVIEW[0], height=PREVIEW[1])
+
+        self.welcome = tk.Frame(screen, bg=DEEP)        # Over the picture until all is there.
+        text(self.welcome, "ALMOST READY", ORANGE, font=self.fonts.title).pack(pady=(60, 6))
+        self.welcome_text = text(self.welcome, font=self.fonts.body)
+        self.welcome_text.pack(pady=6)
+        if tb.drop_folder():
+            outlined_button(self.welcome, "OPEN THE FOLDER", lambda: os.startfile(tb.drop_folder()),
+                            self.fonts, size=self.fonts.label).master.pack(pady=14)
 
         side = tk.Frame(page, bg=NAVY)
         side.place(x=664, y=0, width=256, height=410)
@@ -318,6 +328,28 @@ class Launcher(tk.Tk):
         outlined_button(right, "VERIFY THE MODS", lambda: self.work(self.do_verify),
                         self.fonts).master.grid(row=12, column=0, sticky="w", pady=(10, 0))
 
+    def look_for_files(self):
+        """Until the game files are there, look for them in the drop folder every two seconds."""
+        if not self.ready and tb.drop_folder():
+            self.refresh_files()
+            if self.ready:
+                self.status.set("All your game files are here. Press PLAY.")
+        if not self.ready:
+            self.after(2000, self.look_for_files)
+
+    def update_welcome(self):
+        """Say which game files are still missing, or show the picture if none is."""
+        absent = tb.collect_game_files(self.paths) if tb.drop_folder() else []
+        if not absent:
+            self.welcome.place_forget()
+            return
+        self.welcome_text.config(text="\n".join((
+            f'Put your own copies of these into the folder "{tb.DROP_NAME}":', "",
+            *(f"     {name}" for name in absent), "",
+            "Any file name will do, and zips are fine too.",
+            "They are found by themselves; nothing else to set up.")))
+        self.welcome.place(x=2, y=2, width=PREVIEW[0], height=PREVIEW[1])
+
     # --- The look and its screenshots ---
 
     def choose_look(self, hd):
@@ -419,6 +451,7 @@ class Launcher(tk.Tk):
 
     def refresh_files(self):
         """Check every file again; Play and Verify wait until the needed ones are there."""
+        self.update_welcome()
         self.problems = tb.check_paths(self.paths)
         for key, label in self.file_status.items():
             problem = self.problems[key]
@@ -433,7 +466,7 @@ class Launcher(tk.Tk):
         if not self.hd_ready:
             self.hd_art.set(False)
         if not self.ready:
-            self.status.set(NOT_READY)
+            self.status.set("Add your game files to play." if tb.drop_folder() else NOT_READY)
         self.scene.load(None if self.problems["retail_rom"]
                         else Path(self.paths["retail_rom"]).read_bytes())
         self.update_look()
@@ -507,4 +540,9 @@ def shorten(path, limit=58):
 
 
 if __name__ == "__main__":
-    Launcher().mainloop()
+    try:
+        Launcher().mainloop()
+    except Exception as error:          # There is no console to show it in.
+        ctypes.windll.user32.MessageBoxW(None, f"{type(error).__name__}: {error}",
+                                         "TRON Deadly Discs", 0x10)
+        raise

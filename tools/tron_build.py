@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,16 +77,22 @@ OPEN_GAP_WORDS = {0x531F: 0, 0x5328: 0}
 WALL_SLIDE_BLOCKS = ((0x556A, 0x558A), (0x5ED7, 0x5EE3))
 
 
+def default_paths():
+    """Where things are when nothing else was chosen."""
+    paths = dict(DEFAULT_PATHS)
+    for key, (path, holds) in NEON_PATHS.items():
+        if (path / holds).is_file():
+            paths[key] = str(path)
+    return paths
+
+
 def load_settings():
     cp = configparser.ConfigParser()
     cp.optionxform = str
     cp.read(SETTINGS)
-    paths = dict(DEFAULT_PATHS)
+    paths = default_paths()
     if cp.has_section("paths"):
-        paths.update(cp["paths"])
-    for key, (path, holds) in NEON_PATHS.items():
-        if not paths[key] and (path / holds).is_file():
-            paths[key] = str(path)
+        paths.update({key: path for key, path in cp["paths"].items() if path})
     mods = HACK_PRESET
     if cp.has_section("mods"):
         mods = [m for m in MOD_NAMES if cp["mods"].getboolean(m, fallback=False)]
@@ -96,7 +103,8 @@ def save_settings(paths, mods):
     cp = configparser.ConfigParser()
     cp.optionxform = str
     cp.read(SETTINGS)                       # keep [options]
-    cp["paths"] = paths
+    usual = default_paths()                 # Left out, so that this folder can be moved.
+    cp["paths"] = {key: path for key, path in paths.items() if path != usual.get(key)}
     cp["mods"] = {m: "1" if m in mods else "0" for m in MOD_NAMES}
     with open(SETTINGS, "w") as f:
         cp.write(f)
@@ -302,6 +310,67 @@ def check_paths(paths):
         "retail_rom": ("file not found" if rom is None
                        else "" if rom == RETAIL_SHA1 else "not the retail ROM (CRC32 CA447BBD)"),
     }
+
+
+# The player's own files: SHA-1 -> (what it is, where it belongs when no other place was chosen).
+GAME_FILES = {
+    EXEC_SHA1: ("the Executive ROM (exec.bin)", Path(DEFAULT_PATHS["bios"]) / "exec.bin"),
+    GROM_SHA1: ("the Graphics ROM (grom.bin)", Path(DEFAULT_PATHS["bios"]) / "grom.bin"),
+    RETAIL_SHA1: ("the TRON Deadly Discs cartridge", Path(DEFAULT_PATHS["retail_rom"])),
+}
+DROP_NAME = "Your game files"       # Beside Play TRON.bat in the download, or in this folder.
+LARGEST = 8192                      # Bytes, of those files.
+
+
+def drop_folder():
+    """The folder a player puts their game files in, or None if there isn't one."""
+    for folder in (ROOT.parent / DROP_NAME, ROOT / DROP_NAME):
+        if folder.is_dir():
+            return folder
+    return None
+
+
+def small_files(folder):
+    """The contents of every file in a folder, and in the zips there, that could be a game file."""
+    for path in sorted(folder.rglob("*")):
+        try:
+            if path.suffix.lower() == ".zip":
+                with zipfile.ZipFile(path) as archive:
+                    for entry in archive.infolist():
+                        if 0 < entry.file_size <= LARGEST:
+                            yield archive.read(entry)
+            elif path.is_file() and 0 < path.stat().st_size <= LARGEST:
+                yield path.read_bytes()
+        except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
+            continue        # Still being copied, or locked with a password.
+
+
+def collect_game_files(paths):
+    """Copy what the drop folder has to where it belongs; what it is doesn't depend on its name.
+
+    Changes paths to match, and returns descriptions of the files that are still missing."""
+    problems = check_paths(paths)
+    wanted = {"bios": (EXEC_SHA1, GROM_SHA1), "retail_rom": (RETAIL_SHA1,)}
+    needed = {key: hashes for key, hashes in wanted.items() if problems[key]}
+
+    def missing(hashes):
+        return [h for h in hashes if not (GAME_FILES[h][1].is_file()
+                                          and sha1(GAME_FILES[h][1].read_bytes()) == h)]
+    folder = drop_folder()
+    if needed and folder:
+        for data in small_files(folder):
+            found = sha1(data)
+            if any(found in missing(hashes) for hashes in needed.values()):
+                target = GAME_FILES[found][1]
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+    absent = []
+    for key, hashes in needed.items():
+        still = missing(hashes)
+        absent += [GAME_FILES[h][0] for h in still]
+        if not still:
+            paths[key] = DEFAULT_PATHS[key]
+    return absent
 
 
 def start_right_stick(jzintv):

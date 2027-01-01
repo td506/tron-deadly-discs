@@ -23,19 +23,17 @@
 
 ## How to use it
 
-1. Install [Python 3](https://www.python.org/downloads/) for Windows, with the installer's default options.
-2. Download this repository (**Code > Download ZIP**) and unpack it.
-3. Download [jzIntv](http://spatula-city.org/~im14u2c/intv/), the Intellivision emulator: release 20200712, the **win32 SDL2** build (`jzintv-20200712-win32-sdl2.zip`). Unpack it into a folder named `jzintv`, so that `jzintv/bin/jzintv.exe` is there.
-4. Add your own game files (the table below).
-5. Double-click `launch_tron.bat`. The **Settings** page shows whether each file was found and is the right one. Use **Browse** if yours are somewhere else.
-6. For NEON, download `TRON-NEON-Windows.zip` from [Releases](https://github.com/td506/tron-deadly-discs/releases/latest) and unpack it into the same folder, so that `neon` is beside `launch_tron.bat`. Start the launcher again and choose **NEON**.
-7. Choose your mods and press **Play**.
+1. Download `TRON-Deadly-Discs-Windows.zip` from [Releases](https://github.com/td506/tron-deadly-discs/releases/latest) and unpack it anywhere. There is nothing to install.
+2. Put your own copies of the three files below into the folder `Your game files`. Any file name will do, and zips are fine too.
+3. Double-click `Play TRON.bat`. Choose **1981** or **NEON**, tick the mods you like, and press **Play**.
 
-| Your file | Where the launcher looks | SHA-1 |
-|---|---|---|
-| `exec.bin` | `bios/` | `5a65b922b562cb1f57dab51b73151283f0e20c7a` |
-| `grom.bin` | `bios/` | `f9608bb4ad1cfe3640d02844c7ad8e0bcd974917` |
-| The cartridge, 8192 bytes | `TRON-Deadly-Discs_Intellivision_EN/TRON - Deadly Discs (1981)(Mattel).bin` | `a84392c29a69a7bff5f1b521a0e836622405180a` |
+| Your file | SHA-1 |
+|---|---|
+| The Intellivision Executive ROM, often `exec.bin` | `5a65b922b562cb1f57dab51b73151283f0e20c7a` |
+| The Intellivision Graphics ROM, often `grom.bin` | `f9608bb4ad1cfe3640d02844c7ad8e0bcd974917` |
+| The *TRON Deadly Discs* cartridge, 8192 bytes | `a84392c29a69a7bff5f1b521a0e836622405180a` |
+
+The launcher knows the files by their contents and says which are still missing. If Windows says it protected your PC, choose **More info**, then **Run anyway**: the download is not signed.
 
 ## Controls
 
@@ -51,14 +49,13 @@ In the launcher: LB and RB change the page, the D-pad or left stick moves, A pic
 
 - **Windows only** so far.
 - **Quit Steam first**, or turn off *Settings > Controller > Enable Steam Input for Xbox controllers*. Steam Input turns the controller into a keyboard and mouse, which leaves keys stuck in the game.
-- Use the SDL2 build of jzIntv. The SDL1 build numbers the controller's sticks differently and does not work with these settings.
-- NEON is unofficial fan art, and brings its own version of jzIntv that can draw it. The launcher's screenshots need it too. Without it, everything else works.
+- NEON is unofficial fan art. The download has a version of jzIntv, the Intellivision emulator, that can draw it.
 - The last levels have not been checked in NEON. Anything without NEON art shows the original picture, in NEON's colors.
 - Tron's speed is also his energy, so **Tron 25% faster** makes him tougher too.
-- A picture of your own saved as `art/boxart.png` (about 500 x 693) is shown as the box art.
-- Your choices are saved in `tron_settings.ini`, beside this README.
+- A picture of your own saved as `app/art/boxart.png` (about 500 x 693) is shown as the box art.
+- Everything stays in the one folder, your choices too. To remove it, delete the folder.
 
-Want to change something, or see how the game works inside? [How it works](docs/HOW-IT-WORKS.md) has the source layout, the checks and notes on the game's code. What is not confirmed yet is in [Open questions](docs/OPEN.md).
+Want to change something, or see how the game works inside? [How it works](docs/HOW-IT-WORKS.md) has how to run it from this repository, the source layout, the checks and notes on the game's code. What is not confirmed yet is in [Open questions](docs/OPEN.md).
 
 ## Credits
 
@@ -74,5 +71,5 @@ either is yours, open an issue and it will be credited here.
 The tools, labels, mods and docs in this repository are MIT licensed (see
 `LICENSE`). That covers this project's own work only: TRON Deadly Discs, the
 Intellivision EXEC/GROM and jzIntv belong to their respective owners, and none
-of them are included in this repository. The NEON download has a changed jzIntv, under jzIntv's own
-license (GPL version 2), with its source beside it.
+of them are included in this repository. The download has a changed jzIntv, under jzIntv's own license
+(GPL version 2), with its source beside it, and Python, under its own license.

@@ -4,6 +4,21 @@ For anyone who wants to change the mods or the launcher, or read the game's code
 
 Retail ROM: 4K words at `$5000-$5FFF`, CRC32 `CA447BBD`.
 
+## Run it from this repository
+
+Players don't need this: the download on the Releases page has everything.
+
+1. Install Python 3 for Windows.
+2. Unpack [jzIntv](http://spatula-city.org/~im14u2c/intv/) 20200712, the **win32 SDL2** build, into `jzintv/`. It has the
+   SDK-1600 tools (`as1600`, `dis1600`) too. The SDL1 build numbers the controller's sticks differently and does not
+   work with these settings.
+3. For NEON, copy the folder `app/neon` from the download to here.
+4. Start `launch_tron.bat` and point the **Settings** page at your files, or make a folder `Your game files` here and put
+   them in it.
+
+`py tools/make_package.py <folder>` makes the download. It needs the jzintv-hd source (on the Releases page) beside this
+folder, built, with its NEON pack, and the two Python files it names. It stops if a game file got in.
+
 ## From a shell
 
 ```
@@ -40,13 +55,14 @@ and controller options last saved by the launcher.
 | `tools/previews.py` | Takes the launcher's screenshots, into `build/` |
 | `tools/right_stick.py` | Right stick -> throw keys (see The controller) |
 | `tools/tron.kbd` | jzIntv controller bindings |
+| `tools/make_package.py` | Makes the download for players, without any game files |
 | `tools/make_portable.py` | Makes a folder that plays on another Windows PC with nothing installed (holds game files: keep it private) |
 | `tools/portable_play.py` | What that folder starts |
 | `tools/make_handheld.py` | Makes a folder for a home share that installs the launcher itself on a handheld PC (holds game files: keep it private) |
 | `tools/handheld.py` | Starts that copy of the launcher after fetching anything new from the share |
 | `tools/game_window.py` | The full-screen game's window and its close button |
 | `tools/pad.py` | Controller buttons in the launcher: LB/RB page, D-pad or left stick move, A pick, Start play; arrow keys and Enter do the same |
-| `neon/` | The NEON download, if you added it: jzIntv that draws art packs, and the art (not in the repo; its source is on the Releases page) |
+| `neon/` | NEON, if you added it: jzIntv that draws art packs, and the art (not in the repo; its source is on the Releases page) |
 | `docs/pictures/` | The README's pictures |
 | `docs/OPEN.md` | Assumptions not yet confirmed, and how to settle each |
 | `tron.bin`, `Tron Deadly Discs (Hack).cfg` | Optional third-party files `verify` also checks against, if present; not included |
