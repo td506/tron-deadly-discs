@@ -3,6 +3,7 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/.precommit-allow
 !/README.md
 !/LICENSE
 !/launch_tron.bat

@@ -3,7 +3,7 @@
 #
 # Convention: a comment ending in "?" is inferred from reading the code and
 # not yet confirmed in play.  Object records and EXEC findings come from
-# disassembling the EXEC ROM (see README "Notes").
+# disassembling the EXEC ROM (see docs/HOW-IT-WORKS.md).
 
 # ======================================================================
 # Code/data hints for dis1600

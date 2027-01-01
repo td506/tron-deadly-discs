@@ -39,6 +39,10 @@ DEFAULT_PATHS = {
     "hd_pack": "",          # optional HD art (.jzhd), which needs a jzintv-hd test build
 }
 
+# The NEON download unpacked in this folder: used when those two paths are left empty.
+NEON = ROOT / "neon"
+NEON_PATHS = {"jzintv_test": (NEON, "jzintv.exe"), "hd_pack": (NEON / "pack.jzhd", "")}
+
 # (symbol, label, description, on in Hack.cfg)
 MODS = [
     ("MOD_COLORS", "Recolor",
@@ -79,6 +83,9 @@ def load_settings():
     paths = dict(DEFAULT_PATHS)
     if cp.has_section("paths"):
         paths.update(cp["paths"])
+    for key, (path, holds) in NEON_PATHS.items():
+        if not paths[key] and (path / holds).is_file():
+            paths[key] = str(path)
     mods = HACK_PRESET
     if cp.has_section("mods"):
         mods = [m for m in MOD_NAMES if cp["mods"].getboolean(m, fallback=False)]

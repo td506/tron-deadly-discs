@@ -41,8 +41,8 @@ FILES = [  # (settings key, label, what to browse for)
     ("jzintv", "jzIntv (bin folder)", "folder"),
     ("bios", "Intellivision BIOS", "folder"),
     ("retail_rom", "TRON cartridge ROM", "rom"),
-    ("jzintv_test", "Test jzIntv build (optional, bin folder)", "folder"),
-    ("hd_pack", "HD art (optional, needs the test build)", "pack"),
+    ("jzintv_test", "jzIntv for NEON (optional, its folder)", "folder"),
+    ("hd_pack", "NEON art (optional)", "pack"),
 ]
 FILE_TYPES = {"rom": ("Intellivision ROM", "*.bin *.int *.rom"), "pack": ("HD art pack", "*.jzhd")}
 OPTIONAL_FILES = {"jzintv_test", "hd_pack"}
@@ -277,7 +277,7 @@ class Launcher(tk.Tk):
         self.smoothing.trace_add("write", describe)
         describe()
         self.emulator = self.add_choice(left, 4, "Emulator", tb.EMULATORS, options["emulator"])
-        text(left, "NEON always uses the test build.", MUTED, font=self.fonts.small).grid(
+        text(left, "NEON always uses its own jzIntv.", MUTED, font=self.fonts.small).grid(
             row=5, column=1, sticky="w")
 
         text(left, "CONTROLLER", ORANGE, font=self.fonts.heading).grid(
@@ -323,7 +323,7 @@ class Launcher(tk.Tk):
     def choose_look(self, hd):
         """Switch between the original picture and the HD art, if its files are there."""
         if hd and not self.hd_ready:
-            self.status.set("NEON needs the test build and an HD art file: see the Settings page.")
+            self.status.set("NEON is a separate download: see the README for where it goes.")
             return
         self.hd_art.set(hd)
         self.update_look()
@@ -364,7 +364,7 @@ class Launcher(tk.Tk):
         else:
             words = ("Taking screenshots of your game..." if self.hd_art.get() in self.screenshots
                      and images is None else
-                     "No screenshots.\nThey need the test build (Settings page).")
+                     "No screenshots.\nThey need the NEON download.")
             self.preview.config(image="", text=words)
 
     def next_screenshot(self):
